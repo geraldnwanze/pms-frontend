@@ -69,6 +69,7 @@ export async function signUp(page: Page, company: string): Promise<string> {
   await page.getByPlaceholder('Repeat password').fill('a-long-secret-1');
   const create = page.getByRole('button', { name: 'Create account', exact: true });
   await expect(create).toBeEnabled();                      // Turnstile has handed over its token
+  artisan('cache:clear');                                  // the throwaway API's own cache: sign-ups are limited to 5 a minute, and a fast run would hit it
   await create.click();
   await expect(page).toHaveURL(/\/dashboard$/);
   return email;
