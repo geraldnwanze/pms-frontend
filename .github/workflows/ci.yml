@@ -69,10 +69,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Test against the API branch that goes with this one: the backend branch of the same name when there is one (a feature
+      # branch, or dev when promoting dev to staging), otherwise the branch this one is going into. That way a front-end change
+      # that needs a back-end change is tested with it, and does not fail just because the back end has not been merged yet.
+      - name: Choose the API branch to test against
+        id: api
+        env:
+          HEAD: ${{ github.head_ref || github.ref_name }}
+          BASE: ${{ github.base_ref || github.ref_name }}
+        run: |
+          if git ls-remote --exit-code --heads https://github.com/geraldnwanze/pms-backend.git "$HEAD" >/dev/null 2>&1; then
+            echo "ref=$HEAD" >> "$GITHUB_OUTPUT"
+          else
+            echo "ref=$BASE" >> "$GITHUB_OUTPUT"
+          fi
+          echo "Testing against the API branch: $(tail -1 "$GITHUB_OUTPUT")"
+
       - uses: actions/checkout@v4
         with:
           repository: geraldnwanze/pms-backend
-          ref: ${{ github.base_ref || github.ref_name }}
+          ref: ${{ steps.api.outputs.ref }}
           path: backend
 
       # Moved out of the workspace: otherwise the front end's build would also type-check the backend's vendor files.
