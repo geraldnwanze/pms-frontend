@@ -1,6 +1,7 @@
 import { configureStore } from '@reduxjs/toolkit';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import authReducer, { login } from './authSlice';
+import * as authActions from './authSlice';
 import dataReducer from './dataSlice';
 import uiReducer from './uiSlice';
 import { bootstrap } from './thunks';
@@ -63,5 +64,55 @@ describe('bootstrap when the server ends the session', () => {
 
     expect(store.getState().auth.currentUserId).toBe('u1');
     expect(toasts(store)).toEqual(['error:Server exploded.']);
+  });
+});
+
+describe('bootstrap when the account is suspended', () => {
+  it('records a suspension for an unpaid subscription as a reason to show, not as a failure to reach the server', async () => {
+    vi.mocked(api.bootstrap).mockRejectedValue(new ApiError('Your account is suspended because its subscription is unpaid. Update your card to restore access.', 402, { account: ['suspended-for-non-payment'] }));
+    const store = makeStore();
+
+    const ok = await store.dispatch(bootstrap() as never);
+
+    expect(ok).toBe(false);
+    expect(store.getState().auth.blocked).toEqual({ kind: 'payment', message: 'Your account is suspended because its subscription is unpaid. Update your card to restore access.' });
+    expect(store.getState().auth.currentUserId).toBe('u1');           // still signed in: the owner has to pay
+    expect(toasts(store)).toEqual([]);
+  });
+
+  it('records any other suspension as the account being locked', async () => {
+    vi.mocked(api.bootstrap).mockRejectedValue(new ApiError('This account is suspended. Contact support.', 403, { account: ['suspended'] }));
+    const store = makeStore();
+
+    await store.dispatch(bootstrap() as never);
+
+    expect(store.getState().auth.blocked).toEqual({ kind: 'account', message: 'This account is suspended. Contact support.' });
+  });
+
+  it('does not mistake an ordinary 403 for a suspension', async () => {
+    vi.mocked(api.bootstrap).mockRejectedValue(new ApiError('Forbidden.', 403));
+    const store = makeStore();
+
+    await store.dispatch(bootstrap() as never);
+
+    expect(store.getState().auth.blocked).toBeNull();
+    expect(toasts(store)).toEqual(['error:Forbidden.']);
+  });
+
+  it('clears the block once the data loads, and when someone signs in or out', async () => {
+    const store = makeStore();
+    store.dispatch(authActions.blocked({ kind: 'payment', message: 'x' }));
+    vi.mocked(api.bootstrap).mockResolvedValue({} as never);
+
+    await store.dispatch(bootstrap() as never);
+    expect(store.getState().auth.blocked).toBeNull();
+
+    store.dispatch(authActions.blocked({ kind: 'account', message: 'y' }));
+    store.dispatch(login({ userId: 'u2', token: 't2' }));
+    expect(store.getState().auth.blocked).toBeNull();
+
+    store.dispatch(authActions.blocked({ kind: 'account', message: 'z' }));
+    store.dispatch(authActions.logout());
+    expect(store.getState().auth.blocked).toBeNull();
   });
 });

@@ -15,10 +15,11 @@ export type Role =
   | 'tenant' // Tenant / Occupant
   | 'maintenance' // Maintenance Staff / Technician
   | 'finance' // Accountant / Finance Officer
-  | 'user'; // Registered, not yet attached to any property
+  | 'user' // Registered, not yet attached to any property
+  | 'operator'; // Runs the service itself: belongs to no customer and uses the platform console only
 
 /** A role a person can hold *on a specific property*. */
-export type MemberRole = Exclude<Role, 'superadmin' | 'admin' | 'user'>;
+export type MemberRole = Exclude<Role, 'superadmin' | 'admin' | 'user' | 'operator'>;
 
 export type MembershipStatus = 'invited' | 'active' | 'declined' | 'revoked';
 
@@ -73,6 +74,8 @@ export interface User {
   /** For tenants: their tenant record */
   tenantId?: string;
   twoFactorEnabled: boolean;
+  /** The customer account (organization) this user belongs to. Names their live-notification channels. */
+  organizationId?: string;
   /** Whether the account has proven it controls its email address. Invitations are hidden until it has. */
   emailVerified?: boolean;
   lastLoginAt?: string;

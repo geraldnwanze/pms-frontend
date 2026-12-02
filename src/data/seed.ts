@@ -9,6 +9,7 @@ import type {
   InvoiceStatus, LeaseStatus,
 } from '@/types';
 import type { ModuleStates } from '@/config/modules';
+import type { PlanSummary } from '@/config/plans';
 import {
   createRng, pick, randInt, shuffle, seqId, addMonths, daysBetween, SEED_TODAY as TODAY,
 } from '@/lib/format';
@@ -55,6 +56,8 @@ export interface SeedData {
   rbac: RbacMatrix | null;
   /** Which platform modules are on (a superadmin switches them). Null until the bootstrap has loaded. */
   modules: ModuleStates | null;
+  /** The organization's plan, usage and trial. Administrators only; null for everyone else and until loaded. */
+  plan: PlanSummary | null;
   /** Server-computed overview rollup (GET /api/v1/dashboard), tailored per persona. */
   dashboard: DashboardData | null;
   /** Server-computed resident home rollup (GET /api/v1/portal). */
@@ -353,7 +356,7 @@ export function generateSeed(): SeedData {
     maintenance, expenses, vendors, inspections, meters, listings, leads,
     documents, notifications, notices, messages, audit, tasks, events,
     maintenancePayouts: [], memberships: [], invitations: [],
-    settings: null, integrations: {}, rbac: null, modules: null, dashboard: null, portal: null,
+    settings: null, integrations: {}, rbac: null, modules: null, plan: null, dashboard: null, portal: null,
   };
 }
 

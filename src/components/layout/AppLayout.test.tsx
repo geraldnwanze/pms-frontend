@@ -5,6 +5,7 @@ import { AppLayout } from './AppLayout';
 vi.mock('./Sidebar', () => ({ Sidebar: () => <nav>sidebar</nav> }));
 vi.mock('./Topbar', () => ({ Topbar: () => <header>topbar</header> }));
 vi.mock('./EmailVerificationBanner', () => ({ EmailVerificationBanner: () => null }));
+vi.mock('./PlanBanner', () => ({ PlanBanner: () => null }));
 vi.mock('@/hooks/useRealtimeNotifications', () => ({ useRealtimeNotifications: vi.fn() }));
 vi.mock('@/hooks/useModuleSync', () => ({ useModuleSync: vi.fn() }));
 import { useModuleSync } from '@/hooks/useModuleSync';

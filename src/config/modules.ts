@@ -28,6 +28,10 @@ export interface ModuleInfo {
   requires: ModuleKey[];
   dependents: ModuleKey[];
   enabled: boolean;
+  /** Whether the organization's plan includes it. When false the switch cannot be turned on. */
+  included?: boolean;
+  /** The cheapest plan that includes it, for "available on …" hints. */
+  includedIn?: string | null;
 }
 
 /**

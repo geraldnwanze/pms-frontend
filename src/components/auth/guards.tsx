@@ -7,9 +7,11 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectCurrentUser, selectModules } from '@/store/selectors';
 import { isModuleOn, moduleForPath } from '@/config/modules';
 import { bootstrap } from '@/store/thunks';
+import { SuspendedScreen } from '@/components/auth/SuspendedScreen';
 import type { Role } from '@/types';
 
 export function homePath(role: Role | undefined): string {
+  if (role === 'operator') return '/platform';
   return role === 'tenant' ? '/portal' : '/dashboard';
 }
 
@@ -44,6 +46,7 @@ export function BootstrapGate({ children }: { children: ReactNode }) {
   const dispatch = useAppDispatch();
   const userId = useAppSelector((s) => s.auth.currentUserId);
   const loaded = useAppSelector((s) => s.auth.dataReady);
+  const blocked = useAppSelector((s) => s.auth.blocked);
   const [failed, setFailed] = useState(false);
   const startedFor = useRef<string | null>(null);
 
@@ -63,6 +66,9 @@ export function BootstrapGate({ children }: { children: ReactNode }) {
 
   // A 401 during bootstrap clears the session; let RequireAuth redirect to /login.
   if (!userId) return <Splash />;
+
+  // A suspended account is not a connection problem: say why, and (for an unpaid subscription) offer the way back.
+  if (blocked) return <SuspendedScreen />;
 
   if (failed) {
     return (

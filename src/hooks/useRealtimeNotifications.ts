@@ -14,8 +14,10 @@ const POLL_MS = 60_000;
 const EVENT = '.NotificationCreated';
 
 /**
+
  * Live notification delivery. Subscribes the signed-in user to their Reverb
- * channels (user / tenant-record / role / global) and prepends anything that
+ * channels (user / tenant-record, and their own organization's role and
+ * everyone channels) and prepends anything that
  * arrives; a 60s poll of GET /notifications backs it up so nothing missed
  * while offline is lost. Mounted once, in AppLayout.
  */
@@ -26,6 +28,7 @@ export function useRealtimeNotifications() {
   const userId = user?.id ?? null;
   const role = user?.role ?? null;
   const tenantId = user?.tenantId ?? null;
+  const organizationId = user?.organizationId ?? null;
 
   // Poll fallback.
   useEffect(() => {
@@ -44,8 +47,8 @@ export function useRealtimeNotifications() {
 
     const channels = [
       `notifications.user.${userId}`,
-      `notifications.role.${role}`,
-      'notifications.all',
+      // Role and everyone channels carry the organization: another customer's alerts are never heard here.
+      ...(organizationId ? [`notifications.org.${organizationId}.role.${role}`, `notifications.org.${organizationId}.all`] : []),
       ...(tenantId ? [`notifications.user.${tenantId}`] : []),
     ];
 
@@ -63,7 +66,7 @@ export function useRealtimeNotifications() {
         echo.private(name).stopListening(EVENT, onCreated);
       }
     };
-  }, [dispatch, token, userId, role, tenantId]);
+  }, [dispatch, token, userId, role, tenantId, organizationId]);
 
   // Drop the socket entirely when the session ends.
   useEffect(() => {

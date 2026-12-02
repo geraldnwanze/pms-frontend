@@ -97,3 +97,68 @@ current states in the bootstrap as `data.modules`; the app hides what is off, an
 
 To add a module: add its key to `ModuleKey` and its screens to `PATH_MODULES` in `src/config/modules.ts`, then hide whatever else
 it owns inside other screens with `selectModuleOn`. `src/config/modules.test.ts` covers the path map and the menu.
+
+## Customer accounts (organizations)
+
+The API hosts many customers. **Create account** asks for a company or portfolio name and opens an organization with that person as its superadmin; the
+name can be left blank only by someone registering with an email address that has been invited to a team (they join that organization). The signed-in user's
+`organizationId` names their live-notification channels (`notifications.org.{id}.role.{role}` and `.all`), so one customer never hears another's alerts.
+Everything else the app shows is already limited to the user's own organization by the API.
+
+## Plans and the trial
+
+Administrators see a banner while their account is on a free trial (days left, units used), when the trial has ended, or when they are close to their unit
+cap, and a **Plan** screen (`/plan`) listing the plans with their caps, prices and included modules. The superadmin can choose a plan while the trial runs
+(nothing is charged yet); afterwards changing plan is a billing matter. Adding a unit past the cap is refused by the API (HTTP 402) and the app shows its reason.
+The Modules screen marks a module the plan does not include and will not switch it on. All of this comes from the API (`data.plan` in the bootstrap, `GET /billing`);
+prices and caps are not in this app.
+
+The owner pays on the Plan screen: **Subscribe** sends them to Paystack's checkout and back to `/billing/callback`, which confirms the payment. A paying account
+shows its card, next charge and billing history, and can upgrade (charged now), switch to a smaller plan at renewal, replace its card, or cancel and resume.
+If payments fail the banner counts down (payment failed, then cannot add units, then suspended); a suspended account shows a screen explaining why, where the
+owner can replace the card and pay (everyone else is told to ask the owner). The end-to-end tests run all of this against a local stand-in for Paystack
+(`e2e/fake-paystack.mjs`), never a real provider.
+
+## The customer's own Paystack account
+
+On **Integrations** the account's superadmin connects their own Paystack account (public and secret key): tenants' rent is then paid straight into it, and the platform never
+holds it. The secret key is typed once and never shown again (the server keeps it encrypted and only sends back a hint of its last four characters). The screen also shows
+the webhook address to paste into Paystack, warns when the keys are test keys, and lets the owner replace or disconnect (which turns off saved cards, and says so first).
+Administrators see whether an account is connected; nobody else sees the section. A customer with no account connected simply has no "Pay online" for its tenants.
+
+## The platform console
+
+Operators (people who run the service; made only with `php artisan pms:make-operator` on the backend) sign in on the normal form and land in `/platform`, which has its own menu and is the
+only place they can go: Overview (customers by state, monthly revenue, collected, who is at risk, trials ending), Customers (search and filter; open one) and Activity (what operators have done).
+A customer's page shows its business, never its data: plan and state, owners, whether Paystack is connected, counts, its subscription and billing history. From there an operator can suspend (a
+private reason is required), restore, extend a trial or a paid period, or set a plan. Nobody who belongs to a customer, a superadmin included, can open it.
+
+## "I'm not a robot" challenge
+
+The sign-in, register, forgot-password and reset-password pages show Cloudflare's Turnstile widget when the server has it switched on (see the backend README,
+"Bot protection"). The page learns whether it is on, and its public site key, from `GET /auth/captcha`, so there is nothing to configure here.
+
+- `src/lib/captcha.ts` — reads that setting once per page load and loads Cloudflare's script on demand (a failed load can be retried).
+- `src/hooks/useCaptcha.ts` + `src/components/auth/CaptchaBox.tsx` — the state (`ready`, `token`, `reset()`) and the widget. A form's submit button
+  is disabled until the check is passed, the token is sent as `captchaToken`, and the widget is reset after any failed attempt because a token works once.
+  If the server says it is on but has no site key, the form shows a message instead of a widget nobody can pass.
+- Not on the demo one-click sign-in (a local-only shortcut), or on verify-email (it already needs an emailed token).
+
+
+## End-to-end tests (Playwright)
+
+The only tests that run the real app against the real API in a real browser.
+
+```bash
+npx playwright install chromium   # once per machine
+npm run test:e2e
+```
+
+- The run starts its own API (port 8011) and a production build of this app (port 3021, in `.next-e2e/`), so dev servers can stay up.
+- The API uses a throwaway SQLite database, `database/e2e.sqlite` in the backend, **rebuilt and seeded on every run**. Your dev database is never
+  touched; the start script refuses to continue if Laravel is not pointed at that file (for example because the config is cached).
+- The backend is looked for at `../../laravel/pms-backend`; set `PMS_BACKEND_DIR` if it lives elsewhere. PHP, its Composer packages and an `.env` are needed.
+- Turnstile runs for real with Cloudflare's always-pass test keys, so the sign-in tests need internet access. Paystack and mail are switched off.
+- Covered (`e2e/`): sign-in and the Turnstile check, role menus and screen access, a tenant's receipt through to finance approval, switching a
+  module off and on, and an open tab catching up on focus. The focus event is raised by the test, because automated browsers don't raise it on a tab switch.
+- Tests share the one database and run one at a time. After a failure, `npx playwright show-report` has screenshots and traces.
