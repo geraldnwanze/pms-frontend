@@ -11,6 +11,7 @@ export type ModuleKey =
   | 'payouts'
   | 'inspections'
   | 'expenses'
+  | 'levies'
   | 'leasing'
   | 'documents'
   | 'communications'
@@ -49,6 +50,7 @@ const PATH_MODULES: ReadonlyArray<readonly [string, ModuleKey]> = [
   ['/maintenance', 'maintenance'], ['/portal/maintenance', 'maintenance'],
   ['/inspections', 'inspections'],
   ['/expenses', 'expenses'], ['/vendors', 'expenses'],
+  ['/levies', 'levies'],
   ['/listings', 'leasing'], ['/leads', 'leasing'],
   ['/documents', 'documents'], ['/portal/documents', 'documents'],
   ['/notices', 'communications'], ['/messages', 'communications'], ['/portal/notices', 'communications'], ['/portal/messages', 'communications'],
