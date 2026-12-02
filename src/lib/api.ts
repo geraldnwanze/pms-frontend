@@ -22,6 +22,7 @@ import type {
 import type { ModuleInfo } from '@/config/modules';
 import type { BillingCharge, PlanOption, PlanSummary } from '@/config/plans';
 import type { PaystackConnection } from '@/config/paystack';
+import type { LevyCharge, LevyPreview } from '@/config/levies';
 import type { PlatformActionRecord, PlatformCustomer, PlatformCustomerRow, PlatformFilters, PlatformListMeta, PlatformOverview } from '@/config/platform';
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1').replace(/\/$/, '');
@@ -311,6 +312,14 @@ export const api = {
   platformSetPlan: (id: string, plan: string, mode: 'plan' | 'paid' | 'trial', days?: number) =>
     apiFetch<PlatformCustomer>(`/platform/organizations/${id}/plan`, { method: 'PUT', body: { plan, mode, days } }).then((e) => e.data),
   platformActivity: () => apiFetch<PlatformActionRecord[]>('/platform/activity').then((e) => e.data),
+
+  // ---- Service charges and levies ----
+  levyCharges: () => apiFetch<LevyCharge[]>('/levy-charges', { query: { per_page: 100 } }).then((e) => e.data),
+  createLevyCharge: (body: Record<string, unknown>) => apiFetch<LevyCharge>('/levy-charges', { method: 'POST', body }).then((e) => e.data),
+  updateLevyCharge: (id: string, body: Record<string, unknown>) => apiFetch<LevyCharge>(`/levy-charges/${id}`, { method: 'PUT', body }).then((e) => e.data),
+  deleteLevyCharge: (id: string) => apiFetch(`/levy-charges/${id}`, { method: 'DELETE' }),
+  /** What the charge's next period would bill, unit by unit. Bills nothing. */
+  levyPreview: (id: string) => apiFetch<LevyPreview>(`/levy-charges/${id}/preview`).then((e) => e.data),
 
   // ---- The customer's own Paystack account (rent is collected into it) ----
   paystackAccount: () => apiFetch<PaystackConnection>('/integrations/paystack').then((e) => e.data),

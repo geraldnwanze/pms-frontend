@@ -29,6 +29,7 @@ describe('moduleForPath', () => {
     ['/listings', 'leasing'], ['/leads', 'leasing'], ['/documents', 'documents'], ['/portal/documents', 'documents'],
     ['/notices', 'communications'], ['/messages', 'communications'], ['/portal/notices', 'communications'], ['/portal/messages', 'communications'],
     ['/tasks', 'planner'], ['/calendar', 'planner'], ['/reports', 'reports'], ['/analytics', 'reports'],
+    ['/levies', 'levies'],
   ])('puts %s in %s', (path, key) => {
     expect(moduleForPath(path)).toBe(key);
   });
@@ -49,6 +50,14 @@ describe('moduleForPath', () => {
 
 describe('navForRole with modules', () => {
   const labels = (role: Role, modules?: Record<string, boolean> | null) => navForRole(role, modules).flatMap((g) => g.items.map((i) => i.label));
+
+  it('lists Service Charges for those who run or own a property, only while levies are on', () => {
+    for (const role of ['admin', 'owner', 'manager', 'finance'] as Role[]) {
+      expect(labels(role)).toContain('Service Charges');
+      expect(labels(role, { levies: false })).not.toContain('Service Charges');
+    }
+    for (const role of ['tenant', 'agent', 'maintenance', 'user'] as Role[]) expect(labels(role)).not.toContain('Service Charges');
+  });
 
   it('shows everything a role may see while every module is on or the states are not loaded', () => {
     expect(labels('manager', null)).toContain('Utilities & Meters');
