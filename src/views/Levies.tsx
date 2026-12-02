@@ -5,7 +5,8 @@ import { Coins, Eye, Pencil, Plus, Power, Trash2 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { scopedPropertyIds, selectCurrentUser, selectData } from '@/store/selectors';
 import { pushToast } from '@/store/uiSlice';
-import { Badge, Card, EmptyState, Field, Input, Modal, PageHeader, Select } from '@/components/ui';
+import { Badge, Card, EmptyState, Field, Input, Modal, PageHeader, Select, Tabs } from '@/components/ui';
+import { LevyArrearsPanel } from '@/views/LevyArrears';
 import { api, ApiError } from '@/lib/api';
 import { formatCurrency, formatDate, today, uid } from '@/lib/format';
 import {
@@ -28,6 +29,7 @@ export function Levies() {
   const [editing, setEditing] = useState<LevyCharge | 'new' | null>(null);
   const [previewing, setPreviewing] = useState<LevyCharge | null>(null);
   const [deleting, setDeleting] = useState<LevyCharge | null>(null);
+  const [tab, setTab] = useState<'charges' | 'arrears'>('charges');
 
   const load = useCallback(() => {
     api.levyCharges().then((c) => { setCharges(c); setFailed(false); }).catch(() => setFailed(true));
@@ -59,11 +61,16 @@ export function Levies() {
   return (
     <div>
       <PageHeader title="Service charges" subtitle="Recurring estate charges, billed to each unit’s owner or occupant apart from rent"
-        actions={canEdit ? <button className="btn-primary" onClick={() => setEditing('new')}><Plus className="h-4 w-4" /> Add charge</button> : undefined} />
+        actions={canEdit && tab === 'charges' ? <button className="btn-primary" onClick={() => setEditing('new')}><Plus className="h-4 w-4" /> Add charge</button> : undefined} />
 
-      {failed && <p role="alert" className="mb-4 text-sm text-red-600">Couldn’t load the charges. Try again in a moment.</p>}
+      <Tabs className="mb-5" active={tab} onChange={(k) => setTab(k as 'charges' | 'arrears')} tabs={[{ key: 'charges', label: 'Charges' }, { key: 'arrears', label: 'Arrears' }]} />
 
-      {charges && rows.length === 0 ? (
+      {tab === 'arrears' && <LevyArrearsPanel charges={rows} />}
+
+
+      {tab === 'charges' && failed && <p role="alert" className="mb-4 text-sm text-red-600">Couldn’t load the charges. Try again in a moment.</p>}
+
+      {tab === 'charges' && (charges && rows.length === 0 ? (
         <Card>
           <EmptyState icon={<Coins className="h-6 w-6" />} title="No charges yet"
             description="Add a service charge, security levy or sinking fund. Each unit is invoiced automatically when a period comes round."
@@ -101,7 +108,7 @@ export function Levies() {
             </tbody>
           </table>
         </Card>
-      )}
+      ))}
 
       {editing && <ChargeModal charge={editing === 'new' ? null : editing} onClose={() => setEditing(null)} onSaved={() => { setEditing(null); load(); }} />}
       {previewing && <PreviewModal charge={previewing} onClose={() => setPreviewing(null)} />}

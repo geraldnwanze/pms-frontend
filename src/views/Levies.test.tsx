@@ -9,7 +9,7 @@ import type { LevyCharge, LevyPreview } from '@/config/levies';
 
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  api: { levyCharges: vi.fn(), createLevyCharge: vi.fn(), updateLevyCharge: vi.fn(), deleteLevyCharge: vi.fn(), levyPreview: vi.fn() },
+  api: { levyCharges: vi.fn(), createLevyCharge: vi.fn(), updateLevyCharge: vi.fn(), deleteLevyCharge: vi.fn(), levyPreview: vi.fn(), levyArrears: vi.fn(), demandNotices: vi.fn() },
 }));
 import { api, ApiError } from '@/lib/api';
 
@@ -219,6 +219,29 @@ describe('Levies', () => {
     await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Delete' }));
 
     await waitFor(() => expect(api.levyCharges).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('Levies tabs', () => {
+  it('opens on the charges and moves to the arrears, where adding a charge no longer applies', async () => {
+    vi.mocked(api.levyArrears).mockResolvedValue({
+      asOf: '2026-11-20', byCharge: [], units: [],
+      summary: { billed: 0, collected: 0, outstanding: 0, overdue: 0, collectionRate: null, ageing: { current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90plus: 0 }, unitsOwing: 0 },
+    });
+    vi.mocked(api.demandNotices).mockResolvedValue([]);
+    renderWithStore(<Levies />, storeAs('manager'));
+
+    await screen.findByTestId('charge-row');
+    expect(screen.getByRole('button', { name: /Add charge/ })).toBeInTheDocument();
+    expect(api.levyArrears).not.toHaveBeenCalled();                      // not loaded until asked for
+
+    await userEvent.click(screen.getByRole('button', { name: 'Arrears' }));
+    expect(await screen.findByTestId('arrears-summary')).toBeInTheDocument();
+    expect(screen.queryByTestId('charge-row')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Add charge/ })).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Charges' }));
+    expect(await screen.findByTestId('charge-row')).toBeInTheDocument();
   });
 });
 

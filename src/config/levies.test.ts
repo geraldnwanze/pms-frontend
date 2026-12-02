@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { amountSummary, canManageLevies, levyFormProblem, levyPayload, type LevyForm } from './levies';
+import { amountSummary, arrearsExportRows, canManageLevies, levyFormProblem, levyPayload, rateLabel, statementExportRows, worstBucketLabel, type LevyForm } from './levies';
 
 const form = (over: Partial<LevyForm> = {}): LevyForm => ({
   propertyId: 'p1', name: 'Service charge', basis: 'flat', amount: '120000', typeRates: {}, cycle: 'monthly', startDate: '2026-11-01', endDate: '', ...over,
@@ -51,5 +51,33 @@ describe('canManageLevies', () => {
   it('is for administrators, managers and finance, not owners, tenants or nobody', () => {
     for (const r of ['admin', 'manager', 'finance'] as const) expect(canManageLevies(r)).toBe(true);
     for (const r of ['owner', 'tenant', 'agent', 'maintenance', 'operator', undefined, null] as const) expect(canManageLevies(r as never)).toBe(false);
+  });
+});
+
+describe('arrears helpers', () => {
+  const ageing = (over: Partial<Record<'current' | 'd1_30' | 'd31_60' | 'd61_90' | 'd90plus', number>> = {}) => ({ current: 0, d1_30: 0, d31_60: 0, d61_90: 0, d90plus: 0, ...over });
+
+  it('names the oldest bucket that still holds money, and nothing when only what is not yet due is owed', () => {
+    expect(worstBucketLabel(ageing({ d1_30: 5, d61_90: 1 }))).toBe('61–90 days late');
+    expect(worstBucketLabel(ageing({ d1_30: 5, d90plus: 1 }))).toBe('Over 90 days late');
+    expect(worstBucketLabel(ageing({ d31_60: 9 }))).toBe('31–60 days late');
+    expect(worstBucketLabel(ageing({ current: 100 }))).toBeNull();
+    expect(worstBucketLabel(ageing())).toBeNull();
+  });
+
+  it('shows a rate, or a dash before anything has fallen due', () => {
+    expect(rateLabel(92.5)).toBe('92.5%');
+    expect(rateLabel(0)).toBe('0%');
+    expect(rateLabel(null)).toBe('—');
+  });
+
+  it('turns rows into plain export rows', () => {
+    const row = { unitId: 'u1', unit: 'A01', propertyId: 'p1', property: 'Palm', payerId: 't1', payer: null, outstanding: 5, overdue: 4, invoices: 2, oldestDue: null, daysOverdue: 12, ageing: ageing(), lastNotice: null, notices: 2 };
+    expect(arrearsExportRows([row])).toEqual([{ Property: 'Palm', Unit: 'A01', 'Billed to': '', Overdue: 4, Outstanding: 5, 'Oldest due': '', 'Days late': 12, 'Notices sent': 2 }]);
+  });
+
+  it('turns a statement into plain export rows', () => {
+    const s = { invoices: [{ code: 'INV-1', charge: 'Service charge', dueDate: null, total: 10, paid: 4, owing: 6, daysOverdue: 3 }] } as never;
+    expect(statementExportRows(s)).toEqual([{ Invoice: 'INV-1', Charge: 'Service charge', Due: '', Billed: 10, Paid: 4, Owing: 6, 'Days late': 3 }]);
   });
 });
