@@ -118,3 +118,136 @@ export function levyPayload(f: LevyForm) {
     endDate: f.endDate || null,
   };
 }
+
+// ---- Arrears, statements and demand notices --------------------------------------------------------------------------------
+
+export type AgeingBucket = 'current' | 'd1_30' | 'd31_60' | 'd61_90' | 'd90plus';
+export type Ageing = Record<AgeingBucket, number>;
+
+/** How long what is owed has been late, oldest last. */
+export const AGEING_BUCKETS: ReadonlyArray<{ key: AgeingBucket; label: string }> = [
+  { key: 'current', label: 'Not yet due' },
+  { key: 'd1_30', label: '1–30 days late' },
+  { key: 'd31_60', label: '31–60 days late' },
+  { key: 'd61_90', label: '61–90 days late' },
+  { key: 'd90plus', label: 'Over 90 days late' },
+];
+
+export interface ArrearsRow {
+  unitId: string;
+  unit: string;
+  propertyId: string;
+  property: string;
+  payerId: string | null;
+  payer: string | null;
+  outstanding: number;
+  overdue: number;
+  invoices: number;
+  oldestDue: string | null;
+  daysOverdue: number;
+  ageing: Ageing;
+  lastNotice: string | null;
+  notices: number;
+}
+
+export interface ArrearsSummary {
+  billed: number;
+  collected: number;
+  outstanding: number;
+  overdue: number;
+  /** Percent of what has fallen due that has been paid; null before anything has fallen due. */
+  collectionRate: number | null;
+  ageing: Ageing;
+  unitsOwing: number;
+}
+
+export interface ArrearsByCharge { chargeId: string | null; name: string; billed: number; collected: number; outstanding: number }
+
+export interface LevyArrears {
+  asOf: string;
+  summary: ArrearsSummary;
+  byCharge: ArrearsByCharge[];
+  units: ArrearsRow[];
+}
+
+export interface StatementInvoice {
+  id: string;
+  code: string;
+  charge: string;
+  periodStart: string | null;
+  periodEnd: string | null;
+  dueDate: string | null;
+  total: number;
+  penalty: number;
+  paid: number;
+  owing: number;
+  status: string;
+  daysOverdue: number;
+  payer: string | null;
+}
+
+export interface DemandNoticeRow {
+  id: string;
+  code: string;
+  propertyId: string;
+  unitId: string;
+  unit: string | null;
+  payer: string | null;
+  issuedOn: string;
+  amount: number;
+  oldestDueDate: string | null;
+  invoices: number;
+  note: string | null;
+}
+
+export interface LevyStatement {
+  asOf: string;
+  unit: { id: string; code: string; propertyId: string; property: string | null };
+  payer: { id: string; name: string } | null;
+  invoices: StatementInvoice[];
+  payments: { id: string; invoiceId: string; date: string | null; amount: number; method: string | null; reference: string | null; status: string }[];
+  totals: { billed: number; paid: number; owing: number; overdue: number };
+  ageing: Ageing;
+  notices: DemandNoticeRow[];
+}
+
+export interface NoticeResult { unitId: string; unit: string | null; status: 'issued' | 'skipped'; reason?: string; noticeId?: string; amount?: number }
+export interface NoticeOutcome { issued: number; skipped: number; results: NoticeResult[] }
+
+/** The oldest bucket that still holds money, as a label ("61–90 days late"), or null when nothing is late. */
+export function worstBucketLabel(ageing: Ageing): string | null {
+  for (const b of [...AGEING_BUCKETS].reverse()) {
+    if (b.key !== 'current' && ageing[b.key] > 0) return b.label;
+  }
+  return null;
+}
+
+/** "92.5%" or an em dash before anything has fallen due. */
+export const rateLabel = (rate: number | null) => (rate === null ? '—' : `${rate}%`);
+
+/** Plain rows for the CSV/PDF export of the arrears table. */
+export function arrearsExportRows(rows: ArrearsRow[]) {
+  return rows.map((r) => ({
+    Property: r.property,
+    Unit: r.unit,
+    'Billed to': r.payer ?? '',
+    Overdue: r.overdue,
+    Outstanding: r.outstanding,
+    'Oldest due': r.oldestDue ?? '',
+    'Days late': r.daysOverdue,
+    'Notices sent': r.notices,
+  }));
+}
+
+/** Plain rows for the export of one unit's statement. */
+export function statementExportRows(s: LevyStatement) {
+  return s.invoices.map((i) => ({
+    Invoice: i.code,
+    Charge: i.charge,
+    Due: i.dueDate ?? '',
+    Billed: i.total,
+    Paid: i.paid,
+    Owing: i.owing,
+    'Days late': i.daysOverdue,
+  }));
+}
