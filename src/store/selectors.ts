@@ -37,6 +37,9 @@ export const selectSettings = (s: RootState) => s.data.settings;
 export const selectIntegrations = (s: RootState) => s.data.integrations;
 export const selectRbac = (s: RootState) => s.data.rbac;
 export const selectModules = (s: RootState) => s.data.modules;
+
+/** The organization's plan, usage and trial (administrators only; null otherwise). */
+export const selectPlan = (s: RootState) => s.data.plan;
 /** Whether one module is on (see isModuleOn: on until the states have loaded). */
 export const selectModuleOn = (key: ModuleKey) => (s: RootState) => isModuleOn(s.data.modules, key);
 export const selectDashboard = (s: RootState) => s.data.dashboard;

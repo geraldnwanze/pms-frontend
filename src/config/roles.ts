@@ -10,6 +10,7 @@ export const ROLE_LABELS: Record<Role, string> = {
   maintenance: 'Maintenance Staff',
   finance: 'Finance Officer',
   user: 'Member',
+  operator: 'Platform operator',
 };
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
@@ -22,6 +23,7 @@ export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   maintenance: 'Field technician — assigned jobs and inspections.',
   finance: 'Verifies payments and manages invoices, expenses and books.',
   user: 'Registered account — create a property or accept an invitation to get started.',
+  operator: 'Runs the service: sees every customer\'s business (plan, billing, size) in the platform console, never their data.',
 };
 
 export const ROLE_COLORS: Record<Role, string> = {
@@ -34,6 +36,7 @@ export const ROLE_COLORS: Record<Role, string> = {
   maintenance: '#0891b2',
   finance: '#db2777',
   user: '#64748b',
+  operator: '#334155',
 };
 
 /** Permission matrix per role (drives the Users & Roles screen and UI gating). */
@@ -47,6 +50,7 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   maintenance: ['view', 'edit'],
   finance: ['view', 'create', 'edit', 'approve', 'reject', 'export', 'manage_payments', 'manage_financials'],
   user: ['view', 'create'],
+  operator: ['view'],
 };
 
 export const PERMISSION_LABELS: Record<Permission, string> = {

@@ -217,6 +217,8 @@
 .dark .text-blue-900 { color: rgb(191 219 254); }
 .dark .text-amber-800,
 .dark .text-amber-900 { color: rgb(253 230 138); }
+.dark .text-red-900 { color: rgb(254 202 202); }
+.dark .text-brand-900 { color: rgb(167 243 208); }
 .dark .text-red-800 { color: rgb(254 202 202); }
 .dark .text-brand-800,
 .dark .text-emerald-800 { color: rgb(167 243 208); }

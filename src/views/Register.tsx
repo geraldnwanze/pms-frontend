@@ -19,6 +19,7 @@ export function Register() {
     name: '',
     email: '',
     phone: '',
+    organizationName: '',
     password: '',
     password_confirmation: '',
   });
@@ -37,7 +38,7 @@ export function Register() {
     }
     setError(null);
     setBusy(true);
-    const user = await dispatch(registerAccount({ ...form, email: form.email.trim(), phone: form.phone || undefined, captchaToken: captcha.token ?? undefined }));
+    const user = await dispatch(registerAccount({ ...form, email: form.email.trim(), phone: form.phone || undefined, organizationName: form.organizationName.trim() || undefined, captchaToken: captcha.token ?? undefined }));
     if (user) navigate(homePath(user.role));
     else {
       setBusy(false);
@@ -48,7 +49,7 @@ export function Register() {
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Register, then create a property to manage it as its owner — or accept an invitation to join someone else's."
+      subtitle="Open an account for your company or portfolio — or, if you have been invited to a team, register with the address that was invited."
       footer={
         <>
           Already have an account?{' '}
@@ -59,6 +60,10 @@ export function Register() {
       }
     >
       <form onSubmit={submit} className="space-y-4">
+        <Field label="Company or portfolio name" hint="Leave blank only if you are joining a team that invited this email address.">
+          <Input value={form.organizationName} onChange={(e) => set('organizationName', e.target.value)} placeholder="Adeyemi Estates Ltd" autoComplete="organization" />
+        </Field>
+
         <Field label="Full name" required>
           <Input required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Amara Okafor" />
         </Field>

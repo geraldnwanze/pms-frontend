@@ -57,7 +57,9 @@ export function Modules() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {rows?.map((row) => {
           const off = !row.enabled;
-          const blocked = off && row.requires.some((k) => rows.find((r) => r.key === k)?.enabled === false);
+          const notInPlan = row.included === false;
+          const requiresOff = off && row.requires.some((k) => rows.find((r) => r.key === k)?.enabled === false);
+          const blocked = requiresOff || (off && notInPlan);
           return (
             <div key={row.key} data-testid="module-card">
             <Card className={off ? 'bg-ink-50' : undefined}>
@@ -80,7 +82,8 @@ export function Modules() {
                 </button>
               </div>
               <p className="mt-3 text-sm text-ink-500">{row.description}</p>
-              {row.requires.length > 0 && <p className="mt-2 text-xs text-ink-400">Needs {row.requires.map(label).join(', ')}{blocked ? ' — turn that on first.' : '.'}</p>}
+              {notInPlan && <p className="mt-2 text-xs font-medium text-amber-700">Not in your plan{row.includedIn ? ` — it comes with ${row.includedIn}` : ''}.</p>}
+              {row.requires.length > 0 && <p className="mt-2 text-xs text-ink-400">Needs {row.requires.map(label).join(', ')}{requiresOff ? ' — turn that on first.' : '.'}</p>}
               {row.dependents.length > 0 && <p className="mt-2 text-xs text-ink-400">Also used by {row.dependents.map(label).join(', ')}.</p>}
             </Card>
             </div>

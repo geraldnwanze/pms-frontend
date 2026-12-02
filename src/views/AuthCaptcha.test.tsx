@@ -279,6 +279,26 @@ describe('register page', () => {
     expect(createButton()).toBeDisabled();
   });
 
+  it('sends the company name (trimmed), and leaves it out when blank so an invited address can join a team', async () => {
+    challengeOn();
+    const widget = fakeWidget();
+    vi.mocked(api.register).mockRejectedValue(new ApiError('no', 422, { email: ['The email has already been taken.'] }));
+    mount(<Register />);
+    await waitFor(() => expect(widget.g.render).toHaveBeenCalled());
+    await fillRegister();
+    await widget.tick('good-token');
+
+    await userEvent.type(screen.getByPlaceholderText('Adeyemi Estates Ltd'), '  Okafor Homes  ');
+    await userEvent.click(createButton());
+    await waitFor(() => expect(api.register).toHaveBeenCalledWith(expect.objectContaining({ organizationName: 'Okafor Homes' })));
+
+    await widget.tick('another-token');
+    await userEvent.clear(screen.getByPlaceholderText('Adeyemi Estates Ltd'));
+    await userEvent.click(createButton());
+    await waitFor(() => expect(api.register).toHaveBeenCalledTimes(2));
+    expect(vi.mocked(api.register).mock.calls[1][0].organizationName).toBeUndefined();
+  });
+
   it('sends nothing if the form is submitted without a tick', async () => {
     challengeOn();
     const widget = fakeWidget();

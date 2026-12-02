@@ -1,6 +1,6 @@
 import type { AppDispatch, RootState } from './index';
 import { dataActions } from './dataSlice';
-import { login, logout, dataReady } from './authSlice';
+import { login, logout, dataReady, blocked } from './authSlice';
 import { pushToast } from './uiSlice';
 import { api, ApiError, setAuthToken, type RegisterInput } from '@/lib/api';
 import { uid } from '@/lib/format';
@@ -90,6 +90,12 @@ export function bootstrap(): Thunk<boolean> {
         dispatch(logout());
         dispatch(dataActions.resetData());
         announceSessionEnded(dispatch, getState, err);
+        return false;
+      }
+      // A suspended account: not a failure to reach the server, but a reason to show (and, for an unpaid subscription, a way to pay).
+      const why = err instanceof ApiError ? err.errors?.account?.[0] : undefined;
+      if (err instanceof ApiError && (err.status === 402 || err.status === 403) && why) {
+        dispatch(blocked({ kind: why === 'suspended-for-non-payment' ? 'payment' : 'account', message: err.message }));
         return false;
       }
       const message = err instanceof ApiError ? err.message : 'Failed to load data from the server.';
@@ -387,6 +393,26 @@ export function setModuleEnabled(key: string, enabled: boolean, cascade = false)
       }
       toast(dispatch, 'error', err instanceof ApiError ? fieldError(err) ?? err.message : 'Could not change the module.');
       return { ok: false };
+    }
+  };
+}
+
+// ---- Plan (superadmin) ----------------------------------------------------
+
+/**
+ * Choose a plan (free while on the trial). On success the store is reloaded so the banner, the unit allowance and the modules
+ * the plan includes all follow; a refusal (for example, more units than the plan allows) is shown as it was worded.
+ */
+export function choosePlan(plan: string): Thunk<boolean> {
+  return async (dispatch) => {
+    try {
+      await api.choosePlan(plan);
+      await dispatch(bootstrap());
+      toast(dispatch, 'success', 'Plan updated.');
+      return true;
+    } catch (err) {
+      toast(dispatch, 'error', err instanceof ApiError ? fieldError(err) ?? err.message : 'Could not change the plan.');
+      return false;
     }
   };
 }
