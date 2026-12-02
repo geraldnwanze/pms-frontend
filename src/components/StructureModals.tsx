@@ -2,12 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { selectData, scopedPropertyIds, selectCurrentUser } from '@/store/selectors';
+import { selectData, scopedPropertyIds, selectCurrentUser, selectModules } from '@/store/selectors';
 import { dataActions } from '@/store/dataSlice';
 import { pushToast } from '@/store/uiSlice';
 import { Modal, Field, Input, Select, Textarea, PhotoPicker, LocationFields } from '@/components/ui';
 import { isImageRef } from '@/lib/media';
 import { can } from '@/config/roles';
+import { isModuleOn } from '@/config/modules';
 import { BUILDING_TYPES } from '@/config/buildings';
 import { uid } from '@/lib/format';
 import type {
@@ -167,6 +168,10 @@ export function AddUnitModal({
   const [securityDeposit, setSecurityDeposit] = useState(0);
   const [utilityCharge, setUtilityCharge] = useState(0);
   const [otherCharges, setOtherCharges] = useState(0);
+  const [levyPayerId, setLevyPayerId] = useState('');
+  const [levyExempt, setLevyExempt] = useState(false);
+  const levies = isModuleOn(useAppSelector(selectModules), 'levies');
+  const people = useAppSelector(selectData).tenants;
   const [photos, setPhotos] = useState<string[]>([]);
 
   // Keep the building selector in step when the property changes.
@@ -201,6 +206,7 @@ export function AddUnitModal({
         securityDeposit: Number(securityDeposit) || 0,
         utilityCharge: Number(utilityCharge) || 0,
         otherCharges: Number(otherCharges) || 0,
+        ...(levies ? { levyPayerId: levyPayerId || null, levyExempt } : {}),
         photos,
       } as Omit<UnitT, 'id' | 'meterIds'>),
     );
@@ -290,6 +296,24 @@ export function AddUnitModal({
           <Field label="Utility charge"><Input type="number" min={0} value={utilityCharge} onChange={num(setUtilityCharge)} /></Field>
           <Field label="Other charges"><Input type="number" min={0} value={otherCharges} onChange={num(setOtherCharges)} /></Field>
         </div>
+
+        {levies && (
+          <>
+            <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-ink-400">Service charges and levies</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Who pays this unit’s levies" hint="Leave as it is to bill the tenant of the current lease. Name someone to bill an owner who lives here, or to bill a unit with no lease.">
+                <Select aria-label="Who pays this unit’s levies" value={levyPayerId} onChange={(e) => setLevyPayerId(e.target.value)}>
+                  <option value="">The tenant of the current lease</option>
+                  {people.slice().sort((x, y) => x.name.localeCompare(y.name)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Select>
+              </Field>
+              <label className="flex items-start gap-2 self-end pb-2 text-sm text-ink-700">
+                <input type="checkbox" className="mt-0.5 h-3.5 w-3.5 accent-brand-600" checked={levyExempt} onChange={(e) => setLevyExempt(e.target.checked)} />
+                <span>Never levy this unit<span className="block text-xs text-ink-400">For example a developer’s unsold unit or a caretaker’s flat.</span></span>
+              </label>
+            </div>
+          </>
+        )}
 
         <Field label="Photos">
           <PhotoPicker value={photos} onChange={setPhotos} hint="Rooms, finishes, views — JPG, PNG or WebP · the first is the cover" />
@@ -507,6 +531,10 @@ export function EditUnitModal({ unit, onClose }: { unit: UnitT; onClose: () => v
   const [securityDeposit, setSecurityDeposit] = useState(unit.securityDeposit ?? 0);
   const [utilityCharge, setUtilityCharge] = useState(unit.utilityCharge ?? 0);
   const [otherCharges, setOtherCharges] = useState(unit.otherCharges ?? 0);
+  const [levyPayerId, setLevyPayerId] = useState(unit.levyPayerId ?? '');
+  const [levyExempt, setLevyExempt] = useState(!!unit.levyExempt);
+  const levies = isModuleOn(useAppSelector(selectModules), 'levies');
+  const people = useAppSelector(selectData).tenants;
   const [photos, setPhotos] = useState<string[]>((unit.photos ?? []).filter(isImageRef));
 
   const num = (set: (n: number) => void) => (e: React.ChangeEvent<HTMLInputElement>) =>
@@ -535,6 +563,7 @@ export function EditUnitModal({ unit, onClose }: { unit: UnitT; onClose: () => v
         securityDeposit: Number(securityDeposit) || 0,
         utilityCharge: Number(utilityCharge) || 0,
         otherCharges: Number(otherCharges) || 0,
+        ...(levies ? { levyPayerId: levyPayerId || null, levyExempt } : {}),
         photos,
       }),
     );
@@ -611,6 +640,24 @@ export function EditUnitModal({ unit, onClose }: { unit: UnitT; onClose: () => v
           <Field label="Utility charge"><Input type="number" min={0} value={utilityCharge} onChange={num(setUtilityCharge)} /></Field>
           <Field label="Other charges"><Input type="number" min={0} value={otherCharges} onChange={num(setOtherCharges)} /></Field>
         </div>
+
+        {levies && (
+          <>
+            <p className="pt-1 text-xs font-semibold uppercase tracking-wide text-ink-400">Service charges and levies</p>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Who pays this unit’s levies" hint="Leave as it is to bill the tenant of the current lease. Name someone to bill an owner who lives here, or to bill a unit with no lease.">
+                <Select aria-label="Who pays this unit’s levies" value={levyPayerId} onChange={(e) => setLevyPayerId(e.target.value)}>
+                  <option value="">The tenant of the current lease</option>
+                  {people.slice().sort((x, y) => x.name.localeCompare(y.name)).map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                </Select>
+              </Field>
+              <label className="flex items-start gap-2 self-end pb-2 text-sm text-ink-700">
+                <input type="checkbox" className="mt-0.5 h-3.5 w-3.5 accent-brand-600" checked={levyExempt} onChange={(e) => setLevyExempt(e.target.checked)} />
+                <span>Never levy this unit<span className="block text-xs text-ink-400">For example a developer’s unsold unit or a caretaker’s flat.</span></span>
+              </label>
+            </div>
+          </>
+        )}
 
         <Field label="Photos">
           <PhotoPicker value={photos} onChange={setPhotos} hint="Rooms, finishes, views — JPG, PNG or WebP · the first is the cover" />

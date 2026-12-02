@@ -174,6 +174,10 @@ export interface Unit {
   // Recurring charges (monthly base figures)
   rent: number;
   serviceCharge: number;
+  /** The person whose levies this unit pays (a tenant record); empty = the tenant of its current lease. */
+  levyPayerId?: string | null;
+  /** Never levied (a developer's unsold unit, a caretaker's flat). */
+  levyExempt?: boolean | null;
   securityDeposit: number;
   utilityCharge: number;
   otherCharges: number;
