@@ -9,6 +9,7 @@ import { useAppDispatch, useAppSelector } from '@/store/hooks';
 import { selectData, selectCurrentUser } from '@/store/selectors';
 import { dataActions } from '@/store/dataSlice';
 import { saveIntegrations } from '@/store/thunks';
+import { PaystackConnection } from '@/components/PaystackConnection';
 import { pushToast } from '@/store/uiSlice';
 import {
   PageHeader, Card, SectionCard, StatCard, Badge, Avatar, DataTable, type Column,
@@ -278,7 +279,6 @@ export function AuditLogs() {
 // ===========================================================================
 interface Integration { key: string; name: string; category: string; desc: string; icon: React.ReactNode; on: boolean }
 const INTEGRATIONS: Integration[] = [
-  { key: 'paystack', name: 'Paystack', category: 'Payments', desc: 'Accept card, USSD & bank transfers and auto-reconcile receipts.', icon: <CreditCard className="h-5 w-5" />, on: true },
   { key: 'flutterwave', name: 'Flutterwave', category: 'Payments', desc: 'Alternative gateway for cards and mobile money.', icon: <CreditCard className="h-5 w-5" />, on: false },
   { key: 'remita', name: 'Remita', category: 'Payments', desc: 'Bank collections, standing orders and split payments.', icon: <Landmark className="h-5 w-5" />, on: false },
   { key: 'termii', name: 'Termii SMS', category: 'Messaging', desc: 'Send rent reminders and one-time passcodes by SMS.', icon: <MessageSquare className="h-5 w-5" />, on: true },
@@ -329,6 +329,9 @@ export function Integrations() {
       {!isAdmin && (
         <div className="mb-4 rounded-xl bg-amber-50 px-4 py-2.5 text-sm text-amber-700">You have read-only access — only administrators can connect or disconnect integrations.</div>
       )}
+
+      {/* Paystack is a real connection (keys that rent is collected with), not a switch: it has its own panel. */}
+      <PaystackConnection />
 
       {categories.map((cat) => (
         <div key={cat} className="mb-6">

@@ -9,6 +9,8 @@ interface AuthState {
   token: string | null;
   /** True once a bootstrap has populated the data store for this session. */
   dataReady: boolean;
+  /** The account is suspended: `payment` when it is for an unpaid subscription (its superadmin can still pay), `account` otherwise. */
+  blocked: { kind: 'payment' | 'account'; message: string } | null;
 }
 
 function loadInitial(): AuthState {
@@ -18,11 +20,11 @@ function loadInitial(): AuthState {
     // A user id without a token is a stale/legacy session — start clean.
     if (!token) {
       localStorage.removeItem(USER_KEY);
-      return { currentUserId: null, token: null, dataReady: false };
+      return { currentUserId: null, token: null, dataReady: false, blocked: null };
     }
-    return { currentUserId, token, dataReady: false };
+    return { currentUserId, token, dataReady: false, blocked: null };
   } catch {
-    return { currentUserId: null, token: null, dataReady: false };
+    return { currentUserId: null, token: null, dataReady: false, blocked: null };
   }
 }
 
@@ -35,6 +37,7 @@ const authSlice = createSlice({
       state.currentUserId = action.payload.userId;
       state.token = action.payload.token;
       state.dataReady = false;
+      state.blocked = null;
       try {
         localStorage.setItem(USER_KEY, action.payload.userId);
         localStorage.setItem(TOKEN_KEY, action.payload.token);
@@ -44,11 +47,17 @@ const authSlice = createSlice({
     },
     dataReady(state, action: PayloadAction<boolean>) {
       state.dataReady = action.payload;
+      if (action.payload) state.blocked = null;
+    },
+    /** The server refuses this account (suspended). */
+    blocked(state, action: PayloadAction<{ kind: 'payment' | 'account'; message: string } | null>) {
+      state.blocked = action.payload;
     },
     logout(state) {
       state.currentUserId = null;
       state.token = null;
       state.dataReady = false;
+      state.blocked = null;
       setAuthToken(null);
       try {
         localStorage.removeItem(USER_KEY);
@@ -59,5 +68,5 @@ const authSlice = createSlice({
   },
 });
 
-export const { login, logout, dataReady } = authSlice.actions;
+export const { login, logout, dataReady, blocked } = authSlice.actions;
 export default authSlice.reducer;

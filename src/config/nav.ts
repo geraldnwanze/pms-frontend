@@ -4,7 +4,7 @@ import {
   ReceiptText, CreditCard, BadgeCheck, Wallet, Wrench, Truck, ClipboardCheck,
   Megaphone, FileText, MessagesSquare, CalendarDays, ListTodo, BarChart3, PieChart,
   UserCog, Plug, Settings, Store, Contact, Gauge, Home, HandCoins,
-  History, Bell, MailPlus, ToggleRight,
+  History, Bell, MailPlus, ToggleRight, Layers, ShieldCheck,
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { isModuleOn, moduleForPath, type ModuleStates } from '@/config/modules';
@@ -27,6 +27,15 @@ const ALL_STAFF: Role[] = ['admin', 'owner', 'manager', 'agent', 'finance', 'mai
 const EVERYONE: Role[] = [...ALL_STAFF, 'tenant', 'user'];
 
 export const STAFF_NAV: NavGroup[] = [
+  {
+    // The platform console: for the people who run the service, and nobody else.
+    title: 'Platform',
+    items: [
+      { label: 'Overview', path: '/platform', icon: LayoutDashboard, roles: ['operator'] },
+      { label: 'Customers', path: '/platform/customers', icon: Building2, roles: ['operator'] },
+      { label: 'Activity', path: '/platform/activity', icon: ShieldCheck, roles: ['operator'] },
+    ],
+  },
   {
     title: 'Overview',
     items: [
@@ -95,6 +104,7 @@ export const STAFF_NAV: NavGroup[] = [
       { label: 'Users & Roles', path: '/users', icon: UserCog, roles: ['admin'] },
       { label: 'Audit Logs', path: '/audit', icon: History, roles: ['admin', 'finance'] },
       { label: 'Integrations', path: '/integrations', icon: Plug, roles: ['admin'] },
+      { label: 'Plan', path: '/plan', icon: Layers, roles: ['admin'] },
       { label: 'Modules', path: '/modules', icon: ToggleRight, roles: ['superadmin'] },
       { label: 'Settings', path: '/settings', icon: Settings, roles: [...ALL_STAFF, 'user'] },
     ],

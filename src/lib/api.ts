@@ -20,6 +20,9 @@ import type {
   AutoDebitInvoiceDetail,
 } from '@/types';
 import type { ModuleInfo } from '@/config/modules';
+import type { BillingCharge, PlanOption, PlanSummary } from '@/config/plans';
+import type { PaystackConnection } from '@/config/paystack';
+import type { PlatformActionRecord, PlatformCustomer, PlatformCustomerRow, PlatformFilters, PlatformListMeta, PlatformOverview } from '@/config/platform';
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1').replace(/\/$/, '');
 
@@ -155,25 +158,43 @@ export interface RegisterInput {
   password: string;
   password_confirmation: string;
   phone?: string;
+  /** The company or portfolio to open an account for. Left out only when joining a team that has invited this address. */
+  organizationName?: string;
+  /** Cloudflare's proof the visitor passed the "I'm not a robot" challenge (when it is on). */
+  captchaToken?: string;
+}
+
+export interface BillingOverview {
+  current: PlanSummary;
+  plans: PlanOption[];
+  charges: BillingCharge[];
+}
+
+export interface CheckoutStart {
+  authorizationUrl: string;
+  reference: string;
 }
 
 export const api = {
   demoUsers: () => apiFetch<DemoUser[]>('/auth/demo-users').then((e) => e.data),
 
-  login: (input: { role?: string; userId?: string; email?: string; password?: string }) =>
+  /** Whether the "I'm not a robot" challenge is on, and its public key. */
+  captchaConfig: () => apiFetch<{ enabled: boolean; siteKey: string | null }>('/auth/captcha', { token: null }).then((e) => e.data),
+
+  login: (input: { role?: string; userId?: string; email?: string; password?: string; captchaToken?: string }) =>
     apiFetch<{ token: string; user: unknown }>('/auth/login', { method: 'POST', body: input, token: null }).then((e) => e.data),
 
   register: (input: RegisterInput) =>
     apiFetch<{ token: string; user: unknown }>('/auth/register', { method: 'POST', body: input, token: null }).then((e) => e.data),
 
-  forgotPassword: (email: string) =>
+  forgotPassword: (email: string, captchaToken?: string) =>
     apiFetch<{ email: string; reset_token: string; reset_url: string } | null>('/auth/forgot-password', {
       method: 'POST',
-      body: { email },
+      body: { email, captchaToken },
       token: null,
     }),
 
-  resetPassword: (input: { email: string; token: string; password: string; password_confirmation: string }) =>
+  resetPassword: (input: { email: string; token: string; password: string; password_confirmation: string; captchaToken?: string }) =>
     apiFetch('/auth/reset-password', { method: 'POST', body: input, token: null }),
 
   verifyEmail: (input: { email: string; token: string }) =>
@@ -274,6 +295,45 @@ export const api = {
 
   // ---- Platform modules (a superadmin switches them) ----
   modules: () => apiFetch<ModuleInfo[]>('/modules').then((e) => e.data),
+
+  // ---- The platform console (operators only) ----
+  platformOverview: () => apiFetch<PlatformOverview>('/platform/overview').then((e) => e.data),
+  platformCustomers: (filters: PlatformFilters = {}) =>
+    apiFetch<PlatformCustomerRow[]>('/platform/organizations', { query: { search: filters.search || undefined, state: filters.state || undefined, status: filters.status || undefined, page: filters.page } })
+      .then((e) => ({ rows: e.data, meta: e.meta as unknown as PlatformListMeta })),
+  platformCustomer: (id: string) => apiFetch<PlatformCustomer>(`/platform/organizations/${id}`).then((e) => e.data),
+  platformSuspend: (id: string, note: string) => apiFetch<PlatformCustomer>(`/platform/organizations/${id}/suspend`, { method: 'POST', body: { note } }).then((e) => e.data),
+  platformRestore: (id: string, extendDays?: number) =>
+    apiFetch<PlatformCustomer>(`/platform/organizations/${id}/restore`, { method: 'POST', body: extendDays ? { extendDays } : {} })
+      .then((e) => ({ customer: e.data, warning: ((e.meta ?? {}) as { warning?: string | null }).warning ?? null })),
+  platformExtendTrial: (id: string, days: number) => apiFetch<PlatformCustomer>(`/platform/organizations/${id}/extend-trial`, { method: 'POST', body: { days } }).then((e) => e.data),
+  platformExtendPaid: (id: string, days: number) => apiFetch<PlatformCustomer>(`/platform/organizations/${id}/extend-paid`, { method: 'POST', body: { days } }).then((e) => e.data),
+  platformSetPlan: (id: string, plan: string, mode: 'plan' | 'paid' | 'trial', days?: number) =>
+    apiFetch<PlatformCustomer>(`/platform/organizations/${id}/plan`, { method: 'PUT', body: { plan, mode, days } }).then((e) => e.data),
+  platformActivity: () => apiFetch<PlatformActionRecord[]>('/platform/activity').then((e) => e.data),
+
+  // ---- The customer's own Paystack account (rent is collected into it) ----
+  paystackAccount: () => apiFetch<PaystackConnection>('/integrations/paystack').then((e) => e.data),
+  connectPaystack: (publicKey: string, secretKey: string) =>
+    apiFetch<PaystackConnection>('/integrations/paystack', { method: 'PUT', body: { publicKey, secretKey } }).then((e) => e.data),
+  disconnectPaystack: () => apiFetch<PaystackConnection>('/integrations/paystack', { method: 'DELETE' }).then((e) => e.data),
+
+  // ---- Plans ----
+  /** The plans on offer, with the trial length. Public. */
+  plans: () => apiFetch<{ plans: PlanOption[]; trialDays: number; currency: string }>('/plans', { token: null }).then((e) => e.data),
+  /** This organization's plan, usage and trial, with the plans (administrators). */
+  billing: () => apiFetch<BillingOverview>('/billing').then((e) => e.data),
+  /** Choose a plan: free on the trial; for a paying account a bigger plan is charged now and a smaller one waits for the renewal. */
+  choosePlan: (plan: string) => apiFetch<BillingOverview>('/billing/plan', { method: 'PUT', body: { plan } }).then((e) => ({ ...e.data, change: ((e.meta ?? {}) as { change?: { change: string; at?: string } }).change ?? null })),
+  /** Start paying for a plan: the Paystack checkout to send the customer to. */
+  subscribe: (plan: string) => apiFetch<CheckoutStart>('/billing/subscribe', { method: 'POST', body: { plan } }).then((e) => e.data),
+  /** Start replacing the card (a small charge that is refunded). */
+  updateCard: () => apiFetch<CheckoutStart>('/billing/card', { method: 'POST' }).then((e) => e.data),
+  /** Back from Paystack: confirm the payment. */
+  verifyBilling: (reference: string) => apiFetch<BillingOverview & { result: { status: string; message: string } }>('/billing/verify', { method: 'POST', body: { reference } }).then((e) => e.data),
+  /** Stop renewing when the paid month ends. */
+  cancelSubscription: () => apiFetch<BillingOverview>('/billing/cancel', { method: 'POST' }).then((e) => e.data),
+  resumeSubscription: () => apiFetch<BillingOverview>('/billing/resume', { method: 'POST' }).then((e) => e.data),
   /** `cascade` also switches off the modules that need this one (the server says which, with a 422, until it is set). */
   setModule: (key: string, enabled: boolean, cascade = false) =>
     apiFetch<ModuleInfo[]>(`/modules/${key}`, { method: 'PUT', body: { enabled, cascade } }).then((e) => ({ modules: e.data, changed: ((e.meta ?? {}) as { changed?: string[] }).changed ?? [] })),

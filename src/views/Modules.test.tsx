@@ -32,6 +32,27 @@ beforeEach(() => {
   vi.mocked(api.setModule).mockResolvedValue({ modules: LIST, changed: [] });
 });
 
+describe('Modules screen — what the plan includes', () => {
+  it('cannot switch on a module the plan does not include, and says which plan has it', async () => {
+    setup([row('utilities', 'Utilities & meters'), row('reports', 'Reports & analytics', { enabled: false, included: false, includedIn: 'Growth' })]);
+
+    await screen.findAllByTestId('module-card');
+
+    expect(sw('Reports & analytics')).toBeDisabled();
+    expect(screen.getByText('Not in your plan — it comes with Growth.')).toBeInTheDocument();
+    expect(sw('Utilities & meters')).not.toBeDisabled();
+  });
+
+  it('does not mistake "not in your plan" for "needs another module"', async () => {
+    setup([row('maintenance', 'Maintenance'), row('payouts', 'Technician payouts', { requires: ['maintenance'], enabled: false, included: false, includedIn: 'Growth' })]);
+
+    await screen.findAllByTestId('module-card');
+
+    expect(screen.getByText(/Not in your plan/)).toBeInTheDocument();
+    expect(screen.queryByText(/turn that on first/)).toBeNull();
+  });
+});
+
 describe('Modules screen', () => {
   it('lists every module with its description and whether it is on', async () => {
     setup([row('utilities', 'Utilities & meters'), row('planner', 'Planner', { enabled: false })]);

@@ -7,6 +7,8 @@ import { useAppDispatch } from '@/store/hooks';
 import { registerAccount } from '@/store/thunks';
 import { homePath } from '@/components/auth/guards';
 import { AuthShell } from '@/components/auth/AuthShell';
+import { CaptchaBox } from '@/components/auth/CaptchaBox';
+import { useCaptcha } from '@/hooks/useCaptcha';
 import { Field, Input } from '@/components/ui';
 
 export function Register() {
@@ -17,32 +19,37 @@ export function Register() {
     name: '',
     email: '',
     phone: '',
+    organizationName: '',
     password: '',
     password_confirmation: '',
   });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const captcha = useCaptcha();
 
   const set = <K extends keyof typeof form>(k: K, v: (typeof form)[K]) => setForm((f) => ({ ...f, [k]: v }));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (busy) return;
+    if (busy || !captcha.ready) return;
     if (form.password !== form.password_confirmation) {
       setError('Passwords do not match.');
       return;
     }
     setError(null);
     setBusy(true);
-    const user = await dispatch(registerAccount({ ...form, email: form.email.trim(), phone: form.phone || undefined }));
+    const user = await dispatch(registerAccount({ ...form, email: form.email.trim(), phone: form.phone || undefined, organizationName: form.organizationName.trim() || undefined, captchaToken: captcha.token ?? undefined }));
     if (user) navigate(homePath(user.role));
-    else setBusy(false);
+    else {
+      setBusy(false);
+      captcha.reset();          // a token works once
+    }
   };
 
   return (
     <AuthShell
       title="Create your account"
-      subtitle="Register, then create a property to manage it as its owner — or accept an invitation to join someone else's."
+      subtitle="Open an account for your company or portfolio — or, if you have been invited to a team, register with the address that was invited."
       footer={
         <>
           Already have an account?{' '}
@@ -53,6 +60,10 @@ export function Register() {
       }
     >
       <form onSubmit={submit} className="space-y-4">
+        <Field label="Company or portfolio name" hint="Leave blank only if you are joining a team that invited this email address.">
+          <Input value={form.organizationName} onChange={(e) => set('organizationName', e.target.value)} placeholder="Adeyemi Estates Ltd" autoComplete="organization" />
+        </Field>
+
         <Field label="Full name" required>
           <Input required value={form.name} onChange={(e) => set('name', e.target.value)} placeholder="Amara Okafor" />
         </Field>
@@ -75,7 +86,9 @@ export function Register() {
           </Field>
         </div>
 
-        <button type="submit" className="btn-primary w-full justify-center" disabled={busy}>
+        <CaptchaBox captcha={captcha} />
+
+        <button type="submit" className="btn-primary w-full justify-center" disabled={busy || !captcha.ready}>
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserPlus className="h-4 w-4" />}
           {busy ? 'Creating account…' : 'Create account'}
         </button>

@@ -99,6 +99,38 @@ describe('navForRole with modules', () => {
   });
 });
 
+describe('who sees the Platform menu', () => {
+  const groups = (role: Role) => navForRole(role).map((g) => g.title);
+  const labels = (role: Role) => navForRole(role).flatMap((g) => g.items.map((i) => i.label));
+
+  it('is the operator, and the operator sees nothing else', () => {
+    expect(groups('operator')).toEqual(['Platform']);
+    expect(labels('operator')).toEqual(['Overview', 'Customers', 'Activity']);
+  });
+
+  it('is nobody who belongs to a customer, the superadmin included', () => {
+    for (const role of ['superadmin', 'admin', 'owner', 'manager', 'finance', 'agent', 'maintenance', 'tenant', 'user'] as Role[]) {
+      expect(groups(role), role).not.toContain('Platform');
+      expect(labels(role), role).not.toContain('Customers');
+    }
+  });
+});
+
+describe('who sees the Plan screen', () => {
+  const labels = (role: Role) => navForRole(role).flatMap((g) => g.items.map((i) => i.label));
+
+  it('is the account\'s administrators, the superadmin included', () => {
+    expect(labels('admin')).toContain('Plan');
+    expect(labels('superadmin')).toContain('Plan');
+  });
+
+  it('is nobody else', () => {
+    for (const role of ['owner', 'manager', 'finance', 'agent', 'maintenance', 'tenant', 'user'] as Role[]) {
+      expect(labels(role), role).not.toContain('Plan');
+    }
+  });
+});
+
 describe('who sees the Modules screen', () => {
   const labels = (role: Role) => navForRole(role).flatMap((g) => g.items.map((i) => i.label));
 
