@@ -1,12 +1,13 @@
 name: CI
 
-# Paused while the app is in development: runs only when started by hand (Actions tab > CI > Run workflow).
-# To turn it back on, restore the push and pull_request triggers below.
+# Every pull request into dev, staging or main must pass these checks before it can be merged (branch protection requires them),
+# and every push to those branches is checked again.
 on:
+  pull_request:
+    branches: [dev, staging, main]
+  push:
+    branches: [dev, staging, main]
   workflow_dispatch:
-  # push:
-  #   branches: [main, dev]
-  # pull_request:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -58,3 +59,56 @@ jobs:
 
       - name: Build
         run: npm run build
+
+  # The browser tests drive the real app against the real API (same-named branch of the backend, or dev) with a stand-in for Paystack.
+  e2e:
+    name: Browser tests (Playwright)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs: checks
+    env:
+      PMS_BACKEND_DIR: ${{ github.workspace }}/backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/checkout@v4
+        with:
+          repository: geraldnwanze/pms-backend
+          ref: ${{ github.base_ref || github.ref_name }}
+          path: backend
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, ctype, curl, dom, fileinfo, gd, intl, mbstring, openssl, pdo, pdo_sqlite, tokenizer, xml, zip
+          coverage: none
+          tools: composer:v2
+
+      - name: Prepare the API
+        working-directory: backend
+        run: |
+          composer install --no-interaction --prefer-dist --no-progress
+          cp .env.example .env
+          php artisan key:generate
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - run: npm ci
+
+      - run: npx playwright install --with-deps chromium
+
+      - name: Browser tests
+        run: npm run test:e2e
+
+      - name: Keep the report when a test fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            playwright-report
+            test-results
+          retention-days: 7
