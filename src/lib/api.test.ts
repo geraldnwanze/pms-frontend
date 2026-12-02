@@ -178,3 +178,46 @@ describe('the "I\'m not a robot" challenge calls', () => {
     expect(sent(f).body).toEqual({ email: 'a@x.test', token: 'emailed', password: 'a-long-secret', password_confirmation: 'a-long-secret', captchaToken: 'good-token' });
   });
 });
+
+describe('levy arrears requests', () => {
+  const sent = (f: ReturnType<typeof reply>, n = 0) => f.mock.calls[n] as unknown as [string, RequestInit];
+
+  it('asks for every unit that owes something only when told to, and sends the filters it is given', async () => {
+    const f = reply(200, { data: {} });
+    vi.stubGlobal('fetch', f);
+
+    await api.levyArrears();
+    await api.levyArrears({ propertyId: 'p1', chargeId: 'c1', overdue: false });
+    await api.levyArrears({ overdue: true });
+
+    expect([...new URL(sent(f, 0)[0]).searchParams.keys()]).toEqual([]);
+    expect(Object.fromEntries(new URL(sent(f, 1)[0]).searchParams)).toEqual({ propertyId: 'p1', chargeId: 'c1', overdue: '0' });
+    expect([...new URL(sent(f, 2)[0]).searchParams.keys()]).toEqual([]);
+  });
+
+  it('posts the units, with a note and the force switch only when given', async () => {
+    const f = reply(200, { data: { issued: 0, skipped: 0, results: [] } });
+    vi.stubGlobal('fetch', f);
+
+    await api.sendDemandNotices(['u1', 'u2']);
+    await api.sendDemandNotices(['u1'], 'Pay by Friday', true);
+
+    expect(sent(f, 0)[1].method).toBe('POST');
+    expect(sent(f, 0)[0]).toMatch(/\/demand-notices$/);
+    expect(JSON.parse(String(sent(f, 0)[1].body))).toEqual({ unitIds: ['u1', 'u2'] });
+    expect(JSON.parse(String(sent(f, 1)[1].body))).toEqual({ unitIds: ['u1'], note: 'Pay by Friday', force: true });
+  });
+
+  it('reads a unit’s statement and the notices of a property', async () => {
+    const f = reply(200, { data: [] });
+    vi.stubGlobal('fetch', f);
+
+    await api.levyStatement('unit_1');
+    await api.demandNotices('p1');
+    await api.demandNotices();
+
+    expect(sent(f, 0)[0]).toMatch(/\/units\/unit_1\/levy-statement$/);
+    expect(sent(f, 1)[0]).toMatch(/\/demand-notices\?propertyId=p1$/);
+    expect(sent(f, 2)[0]).toMatch(/\/demand-notices$/);
+  });
+});

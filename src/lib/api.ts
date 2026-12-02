@@ -22,7 +22,7 @@ import type {
 import type { ModuleInfo } from '@/config/modules';
 import type { BillingCharge, PlanOption, PlanSummary } from '@/config/plans';
 import type { PaystackConnection } from '@/config/paystack';
-import type { LevyCharge, LevyPreview } from '@/config/levies';
+import type { DemandNoticeRow, LevyArrears, LevyCharge, LevyPreview, LevyStatement, NoticeOutcome } from '@/config/levies';
 import type { PlatformActionRecord, PlatformCustomer, PlatformCustomerRow, PlatformFilters, PlatformListMeta, PlatformOverview } from '@/config/platform';
 
 const BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:8000/api/v1').replace(/\/$/, '');
@@ -320,6 +320,15 @@ export const api = {
   deleteLevyCharge: (id: string) => apiFetch(`/levy-charges/${id}`, { method: 'DELETE' }),
   /** What the charge's next period would bill, unit by unit. Bills nothing. */
   levyPreview: (id: string) => apiFetch<LevyPreview>(`/levy-charges/${id}/preview`).then((e) => e.data),
+
+  /** Who owes what on levies, per unit (the property and charge filters are optional; `overdue: false` also lists units that owe only what is not yet due). */
+  levyArrears: (filters: { propertyId?: string; chargeId?: string; overdue?: boolean } = {}) =>
+    apiFetch<LevyArrears>('/levy-arrears', { query: { propertyId: filters.propertyId, chargeId: filters.chargeId, overdue: filters.overdue === false ? 0 : undefined } }).then((e) => e.data),
+  levyStatement: (unitId: string) => apiFetch<LevyStatement>(`/units/${unitId}/levy-statement`).then((e) => e.data),
+  demandNotices: (propertyId?: string) => apiFetch<DemandNoticeRow[]>('/demand-notices', { query: { propertyId } }).then((e) => e.data),
+  /** Send a demand notice to the payer of each unit for what is overdue on it. */
+  sendDemandNotices: (unitIds: string[], note?: string, force?: boolean) =>
+    apiFetch<NoticeOutcome>('/demand-notices', { method: 'POST', body: { unitIds, note: note || undefined, force: force || undefined } }).then((e) => e.data),
 
   // ---- The customer's own Paystack account (rent is collected into it) ----
   paystackAccount: () => apiFetch<PaystackConnection>('/integrations/paystack').then((e) => e.data),
