@@ -9,6 +9,7 @@ export const MODULE_LABELS: Record<ModuleKey, string> = {
   payouts: 'Technician payouts',
   inspections: 'Inspections',
   expenses: 'Expenses & vendors',
+  levies: 'Service charges & levies',
   leasing: 'Leasing & leads',
   documents: 'Documents',
   communications: 'Communications',

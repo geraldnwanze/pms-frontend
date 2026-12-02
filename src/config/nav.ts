@@ -4,7 +4,7 @@ import {
   ReceiptText, CreditCard, BadgeCheck, Wallet, Wrench, Truck, ClipboardCheck,
   Megaphone, FileText, MessagesSquare, CalendarDays, ListTodo, BarChart3, PieChart,
   UserCog, Plug, Settings, Store, Contact, Gauge, Home, HandCoins,
-  History, Bell, MailPlus, ToggleRight, Layers, ShieldCheck,
+  History, Bell, MailPlus, ToggleRight, Layers, ShieldCheck, Coins,
 } from 'lucide-react';
 import type { Role } from '@/types';
 import { isModuleOn, moduleForPath, type ModuleStates } from '@/config/modules';
@@ -68,6 +68,7 @@ export const STAFF_NAV: NavGroup[] = [
       { label: 'Payments', path: '/payments', icon: CreditCard, roles: ['admin', 'owner', 'manager', 'finance'] },
       { label: 'Payment Verification', path: '/payments/verification', icon: BadgeCheck, roles: ['admin', 'manager', 'finance'], badge: 'pendingVerifications' },
       { label: 'Expenses', path: '/expenses', icon: Wallet, roles: ['admin', 'owner', 'manager', 'finance'] },
+      { label: 'Service Charges', path: '/levies', icon: Coins, roles: ['admin', 'owner', 'manager', 'finance'] },
       { label: 'Vendors', path: '/vendors', icon: Truck, roles: ['admin', 'manager', 'finance'] },
       { label: 'Reports', path: '/reports', icon: BarChart3, roles: ['admin', 'owner', 'manager', 'finance'] },
       { label: 'Analytics', path: '/analytics', icon: PieChart, roles: ['admin', 'owner', 'finance'] },

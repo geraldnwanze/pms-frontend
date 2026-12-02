@@ -15,7 +15,7 @@ const unit = {
   rent: 1_000_000, serviceCharge: 0, securityDeposit: 0, utilityCharge: 0, otherCharges: 0, photos: [], meterIds: [],
 } as unknown as Unit;
 
-function storeAs(role: string, id = 'me') {
+function storeAs(role: string, id = 'me', modules?: Record<string, boolean>) {
   const store = makeTestStore();
   store.dispatch(dataActions.hydrateAll({
     users: [{ id, role, name: 'Me', email: 'me@x.test' }],
@@ -25,6 +25,8 @@ function storeAs(role: string, id = 'me') {
     ],
     buildings: [bld, bld2],
     units: [unit],
+    tenants: [{ id: 't1', name: 'Zainab Bello' }, { id: 't2', name: 'Ada Obi' }],
+    ...(modules ? { modules } : {}),
   } as never));
   store.dispatch(login({ userId: id, token: 't' }));
   return store;
@@ -141,5 +143,48 @@ describe('EditUnitModal', () => {
   it('lets the unit move between buildings of the same property', () => {
     renderWithStore(<EditUnitModal unit={unit} onClose={onClose()} />, storeAs('manager'));
     expect(screen.getByRole('option', { name: 'Block B' })).toBeInTheDocument();
+  });
+});
+
+describe('EditUnitModal: levies', () => {
+  it('lets a unit name who pays its levies, or be exempt, and saves both', async () => {
+    const store = storeAs('manager');
+    renderWithStore(<EditUnitModal unit={unit} onClose={onClose()} />, store);
+
+    const payer = screen.getByRole('combobox', { name: 'Who pays this unit’s levies' });
+    expect([...payer.querySelectorAll('option')].map((o) => o.textContent)).toEqual(['The tenant of the current lease', 'Ada Obi', 'Zainab Bello']);
+    await userEvent.selectOptions(payer, 't1');
+    await userEvent.click(screen.getByRole('checkbox', { name: /Never levy this unit/ }));
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+
+    expect(store.getState().data.units[0]).toMatchObject({ id: 'u1', levyPayerId: 't1', levyExempt: true });
+  });
+
+  it('starts from what the unit already has, and sends no payer when it is cleared', async () => {
+    const store = storeAs('manager');
+    renderWithStore(<EditUnitModal unit={{ ...unit, levyPayerId: 't2', levyExempt: true } as Unit} onClose={onClose()} />, store);
+
+    expect(screen.getByRole('combobox', { name: 'Who pays this unit’s levies' })).toHaveValue('t2');
+    expect(screen.getByRole('checkbox', { name: /Never levy this unit/ })).toBeChecked();
+
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Who pays this unit’s levies' }), '');
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(store.getState().data.units[0]).toMatchObject({ levyPayerId: null, levyExempt: true });
+  });
+
+  it('is not shown, and sends nothing about levies, while the module is off', async () => {
+    const store = storeAs('manager', 'me', { levies: false });
+    renderWithStore(<EditUnitModal unit={unit} onClose={onClose()} />, store);
+
+    expect(screen.queryByRole('combobox', { name: 'Who pays this unit’s levies' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Service charges and levies')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(store.getState().data.units[0]).not.toHaveProperty('levyPayerId');
+  });
+
+  it('is on the add form too', () => {
+    renderWithStore(<AddUnitModal propertyId="p1" onClose={onClose()} />, storeAs('manager'));
+
+    expect(screen.getByRole('combobox', { name: 'Who pays this unit’s levies' })).toBeInTheDocument();
   });
 });
