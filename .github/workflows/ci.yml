@@ -66,8 +66,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     needs: checks
-    env:
-      PMS_BACKEND_DIR: ${{ github.workspace }}/backend
     steps:
       - uses: actions/checkout@v4
 
@@ -77,6 +75,12 @@ jobs:
           ref: ${{ github.base_ref || github.ref_name }}
           path: backend
 
+      # Moved out of the workspace: otherwise the front end's build would also type-check the backend's vendor files.
+      - name: Put the API outside this project
+        run: |
+          mv backend "$RUNNER_TEMP/backend"
+          echo "PMS_BACKEND_DIR=$RUNNER_TEMP/backend" >> "$GITHUB_ENV"
+
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
@@ -85,7 +89,7 @@ jobs:
           tools: composer:v2
 
       - name: Prepare the API
-        working-directory: backend
+        working-directory: ${{ env.PMS_BACKEND_DIR }}
         run: |
           composer install --no-interaction --prefer-dist --no-progress
           cp .env.example .env
