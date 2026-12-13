@@ -262,6 +262,7 @@ export type PaymentType =
   | 'utility'
   | 'maintenance'
   | 'application-fee'
+  | 'meter-topup'
   | 'other';
 
 export type InvoiceStatus =
@@ -368,7 +369,10 @@ export type PaymentStatus =
 export interface Payment {
   id: string;
   code: string;
-  invoiceId: string;
+  /** Empty for an online top-up of a prepaid meter, which is not for an invoice. */
+  invoiceId: string | null;
+  /** The prepaid meter an online top-up is for. */
+  meterId?: string | null;
   leaseId: string;
   unitId: string;
   propertyId: string;

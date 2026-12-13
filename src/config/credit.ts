@@ -30,6 +30,12 @@ export const TOPUP_METHODS: ReadonlyArray<{ key: 'cash' | 'transfer' | 'other'; 
 /** The most one top-up may be (the server's limit too), so a slipped digit cannot put millions on a meter. */
 export const MAX_TOPUP = 10_000_000;
 
+/** The least a tenant may pay online in one top-up (the server's limit too). */
+export const MIN_ONLINE_TOPUP = 100;
+
+/** Amounts offered as one tap on the top-up dialog. */
+export const TOPUP_PRESETS: readonly number[] = [1_000, 2_000, 5_000, 10_000];
+
 export const STATE_LABEL: Record<CreditState, string> = { ok: 'Credit OK', low: 'Running low', out: 'Out of credit' };
 
 export const isPrepaid = (m: Pick<Meter, 'prepaid'>) => !!m.prepaid;
@@ -99,4 +105,25 @@ export function creditExportRows(meters: Meter[], propName: (id: string) => stri
     State: isPrepaid(m) && m.creditState ? STATE_LABEL[m.creditState] : isPrepaid(m) ? '' : 'Postpaid',
     'Last read': m.creditAsOf ?? '',
   }));
+}
+
+/** The first thing wrong with an amount to pay online, in words, or null when it can be sent. */
+export function onlineTopUpProblem(amount: number): string | null {
+  if (!Number.isInteger(amount)) return 'Enter a whole number of naira.';
+  if (amount < MIN_ONLINE_TOPUP) return `The least you can top up online is ${formatCurrency(MIN_ONLINE_TOPUP)}.`;
+  if (amount > MAX_TOPUP) return `The most you can top up in one go is ${formatCurrency(MAX_TOPUP)}.`;
+
+  return null;
+}
+
+/** Units an amount buys at a rate, to a sensible precision; null when there is no rate to say. */
+export function unitsFor(amount: number, ratePerUnit: number): number | null {
+  if (!(ratePerUnit > 0) || !Number.isFinite(amount) || amount <= 0) return null;
+
+  return Math.round((amount / ratePerUnit) * 100) / 100;
+}
+
+/** What a payment is for, in words ("Meter credit" for an online top-up rather than "meter topup"). */
+export function paymentTypeLabel(type: string): string {
+  return type === 'meter-topup' ? 'Meter credit' : type.replace(/-/g, ' ');
 }

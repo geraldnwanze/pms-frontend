@@ -1,5 +1,6 @@
 'use client';
 
+import { paymentTypeLabel } from '@/config/credit';
 import { useMemo, useState } from 'react';
 import { Link } from '@/lib/router';
 import { Wallet, Clock, CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
@@ -54,7 +55,7 @@ export function Payments() {
       const t = data.tenants.find((x) => x.id === p.tenantId);
       return <div className="flex items-center gap-2"><Avatar name={t?.name ?? '?'} color={t?.avatarColor} size={28} /><div><p className="text-sm font-medium text-ink-700">{t?.name ?? '—'}</p><p className="text-xs text-ink-400">Unit {unitCode(p.unitId)}</p></div></div>;
     } },
-    { key: 'type', header: 'For', sortValue: (p) => p.type, render: (p) => <span className="capitalize text-ink-600">{p.type.replace('-', ' ')}</span> },
+    { key: 'type', header: 'For', sortValue: (p) => p.type, render: (p) => <span className="capitalize text-ink-600">{paymentTypeLabel(p.type)}</span> },
     { key: 'method', header: 'Method', sortValue: (p) => p.method, render: (p) => <Badge tone="gray" className="capitalize">{p.method.replace('-', ' ')}</Badge> },
     { key: 'amount', header: 'Amount', align: 'right', sortValue: (p) => p.amount, render: (p) => <Money value={p.amount} className="font-semibold" /> },
     { key: 'status', header: 'Status', sortValue: (p) => p.status, render: (p) => <StatusBadge meta={paymentStatusMeta(p.status)} /> },
