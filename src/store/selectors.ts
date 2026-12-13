@@ -32,6 +32,11 @@ export const selectUsers = (s: RootState) => s.data.users;
 export const selectTasks = (s: RootState) => s.data.tasks;
 export const selectEvents = (s: RootState) => s.data.events;
 export const selectMemberships = (s: RootState) => s.data.memberships;
+/** True when this person is only ever a family member of a tenant: no auto-debit setup, no saved card, no inviting others. */
+export const selectIsHouseholdOnly = createSelector([selectMemberships], (ms) => {
+  const mine = ms.filter((m) => m.role === 'tenant' && m.status === 'active');
+  return mine.length > 0 && mine.every((m) => m.household);
+});
 export const selectInvitations = (s: RootState) => s.data.invitations;
 export const selectSettings = (s: RootState) => s.data.settings;
 export const selectIntegrations = (s: RootState) => s.data.integrations;

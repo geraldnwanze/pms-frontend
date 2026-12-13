@@ -54,10 +54,10 @@ export function Invitations() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-bold text-ink-800">{inv.propertyName ?? inv.propertyId}</span>
-                  <Badge tone="indigo">{ROLE_LABELS[inv.role as MemberRole]}</Badge>
+                  <Badge tone="indigo">{inv.household ? 'Household' : ROLE_LABELS[inv.role as MemberRole]}</Badge>
                 </div>
                 <p className="mt-0.5 text-sm text-ink-500">
-                  Invited by {inv.invitedByName ?? 'an owner'}
+                  {inv.household ? 'Shares a home with ' : 'Invited by '}{inv.invitedByName ?? 'an owner'}
                   {inv.invitedAt ? ` · ${fromNow(inv.invitedAt)}` : ''}
                 </p>
               </div>
@@ -145,7 +145,7 @@ function MembershipCard({ member }: { member: PropertyMember }) {
         </span>
         <div className="min-w-0 flex-1">
           <p className="truncate font-semibold text-ink-800">{member.propertyName ?? member.propertyId}</p>
-          <p className="text-xs text-ink-500">{ROLE_LABELS[member.role as MemberRole]}</p>
+          <p className="text-xs text-ink-500">{member.household ? 'Household member' : ROLE_LABELS[member.role as MemberRole]}</p>
         </div>
         {!isTenant && (
           <Badge tone={member.hasBankDetails ? 'green' : 'amber'}>

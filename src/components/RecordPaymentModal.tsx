@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Wallet, Zap } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { selectData, selectCurrentUser, selectIntegrations, selectModuleOn, invoiceOutstanding, openPaymentForInvoice } from '@/store/selectors';
+import { selectData, selectCurrentUser, selectIntegrations, selectModuleOn, selectIsHouseholdOnly, invoiceOutstanding, openPaymentForInvoice } from '@/store/selectors';
 import { dataActions } from '@/store/dataSlice';
 import { pushToast } from '@/store/uiSlice';
 import { api, ApiError } from '@/lib/api';
@@ -36,6 +36,7 @@ export function RecordPaymentModal({
   const user = useAppSelector(selectCurrentUser);
   const integrations = useAppSelector(selectIntegrations);
   const [payingOnline, setPayingOnline] = useState(false);
+  const householdOnly = useAppSelector(selectIsHouseholdOnly);
 
   // Candidate invoices to pay: the fixed one, or the tenant's open invoices.
   const candidates = useMemo(() => {
@@ -81,9 +82,9 @@ export function RecordPaymentModal({
   const [autoDebitOff, setAutoDebitOff] = useState(false);
   const autoDebitModuleOn = useAppSelector(selectModuleOn('auto-debit'));
   useEffect(() => {
-    if (!autoDebitModuleOn || user?.role !== 'tenant' || !integrations?.paystack?.configured) return;
+    if (!autoDebitModuleOn || householdOnly || user?.role !== 'tenant' || !integrations?.paystack?.configured) return;
     api.autoDebitStatus().then((st) => setAutoDebitOff(st.available && !st.enabled)).catch(() => setAutoDebitOff(false));
-  }, [autoDebitModuleOn, user?.role, integrations?.paystack?.configured]);
+  }, [autoDebitModuleOn, householdOnly, user?.role, integrations?.paystack?.configured]);
 
   const canPayOnline =
     user?.role === 'tenant' &&
