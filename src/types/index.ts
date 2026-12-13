@@ -21,6 +21,8 @@ export type Role =
 /** A role a person can hold *on a specific property*. */
 export type MemberRole = Exclude<Role, 'superadmin' | 'admin' | 'user' | 'operator'>;
 
+export type HouseholdRelation = 'spouse' | 'partner' | 'child' | 'parent' | 'sibling' | 'relative' | 'other';
+
 export type MembershipStatus = 'invited' | 'active' | 'declined' | 'revoked';
 
 /** A person's relationship to one property (see backend property_members). */
@@ -33,6 +35,9 @@ export interface PropertyMember {
   role: MemberRole;
   status: MembershipStatus;
   tenantId?: string | null;
+  /** A tenant's family member: acts for that tenant's record, without the auto-debit/card setup or inviting others. */
+  household?: boolean;
+  relation?: HouseholdRelation | null;
   invitedById?: string | null;
   invitedByName?: string | null;
   invitedAt?: string;

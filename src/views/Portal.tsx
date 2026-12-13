@@ -9,7 +9,7 @@ import {
   AlertTriangle, Megaphone, CalendarClock, Gauge,
 } from 'lucide-react';
 import { useAppDispatch, useAppSelector } from '@/store/hooks';
-import { selectData, selectCurrentUser, selectPortal, selectModules, invoiceOutstanding } from '@/store/selectors';
+import { selectData, selectCurrentUser, selectPortal, selectModules, selectIsHouseholdOnly, invoiceOutstanding } from '@/store/selectors';
 import { isModuleOn } from '@/config/modules';
 import { fetchPortal, confirmMaintenanceDone } from '@/store/thunks';
 import { AutoDebitCard } from '@/components/AutoDebitCard';
@@ -363,6 +363,7 @@ function PortalInvoiceTable({ invoices, onOpen }: { invoices: Invoice[]; onOpen:
 // ---------------------------------------------------------------------------
 export function PortalPay() {
   const navigate = useNavigate();
+  const householdOnly = useAppSelector(selectIsHouseholdOnly);
   const ctx = useTenantCtx();
   const [payId, setPayId] = useState<string | null>(null);
   const [general, setGeneral] = useState(false);
@@ -404,7 +405,7 @@ export function PortalPay() {
             <p className="text-sm text-white/80">Total outstanding</p>
             <Money value={balance} className="text-3xl font-extrabold" />
           </Card>
-          <AutoDebitCard />
+          {!householdOnly && <AutoDebitCard />}
           <Card>
             <p className="text-sm font-semibold text-ink-800">How verification works</p>
             <ol className="mt-2 space-y-2 text-sm text-ink-500">

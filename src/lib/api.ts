@@ -396,6 +396,11 @@ export const api = {
     apiFetch<PropertyMember>(`/memberships/${memberId}/bank`, { method: 'PUT', body }).then(
       (e) => e.data,
     ),
+  household: () => apiFetch<PropertyMember[]>('/household').then((e) => e.data),
+  inviteHousehold: (input: { email: string; relation: string }) =>
+    apiFetch<PropertyMember>('/household/invitations', { method: 'POST', body: input }).then((e) => e.data),
+  removeHousehold: (memberId: string) => apiFetch(`/household/${memberId}`, { method: 'DELETE' }),
+  leaveHousehold: (memberId: string) => apiFetch(`/household/${memberId}/leave`, { method: 'POST' }),
   propertyMembers: (propertyId: string) =>
     apiFetch<unknown[]>(`/properties/${propertyId}/members`).then((e) => e.data),
   inviteMember: (propertyId: string, input: { email: string; role: string }) =>

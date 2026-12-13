@@ -321,6 +321,34 @@ export function inviteMember(propertyId: string, email: string, role: string): T
   };
 }
 
+/** A tenant invites a family member to share their home; the caller reloads its own household list. */
+export function inviteHousehold(email: string, relation: string): Thunk<boolean> {
+  return async (dispatch) => {
+    try {
+      await api.inviteHousehold({ email: email.trim(), relation });
+      toast(dispatch, 'success', `Invitation sent to ${email.trim()}.`);
+      return true;
+    } catch (err) {
+      toast(dispatch, 'error', err instanceof ApiError ? fieldError(err) ?? err.message : 'Could not send the invitation.');
+      return false;
+    }
+  };
+}
+
+export function removeHousehold(memberId: string, leaving = false): Thunk<boolean> {
+  return async (dispatch) => {
+    try {
+      await (leaving ? api.leaveHousehold(memberId) : api.removeHousehold(memberId));
+      await dispatch(bootstrap());
+      toast(dispatch, 'info', leaving ? 'You have left the household.' : 'Removed from your household.');
+      return true;
+    } catch (err) {
+      toast(dispatch, 'error', err instanceof ApiError ? err.message : 'Could not update the household.');
+      return false;
+    }
+  };
+}
+
 export function saveMembershipBank(
   memberId: string,
   body: {
