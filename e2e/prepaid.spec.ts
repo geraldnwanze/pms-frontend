@@ -16,11 +16,10 @@ test('a manager credits a prepaid meter and reads it, and the tenant sees what i
   // A new meter is prepaid, with nothing on it, whatever the client says.
   const made = await request.post(`${API_URL}/meters`, {
     headers: headers(adminToken),
-    data: { propertyId, unitId, type: 'electricity', meterNumber: 'E2E-PRE', unitOfMeasure: 'kWh', currentReading: 1000, ratePerUnit: 60, prepaid: false },
+    data: { propertyId, unitId, type: 'electricity', meterNumber: 'E2E-PRE', unitOfMeasure: 'kWh', currentReading: 1000, ratePerUnit: 60 },
   });
   expect(made.ok(), `meter: ${made.status()}`).toBeTruthy();
-  const meter = (await made.json()).data as { id: string; prepaid: boolean; creditBalance: number };
-  expect(meter.prepaid).toBe(true);
+  const meter = (await made.json()).data as { id: string; creditBalance: number };
   expect(meter.creditBalance).toBe(0);
 
   try {
@@ -95,11 +94,13 @@ test('a tenant tops up their own meter online and the credit is added when Payst
   try {
     const tenant = await openAs(browser, request, USERS.tenant);
     await tenant.goto('/portal/utilities');
-    await expect(tenant.getByTestId('credit-left')).toContainText('No credit left');
+    // The demo unit's own meters carry credit too, so look at the card of the meter made for this test.
+    const card = tenant.locator(`#meter-${meter.id}`);
+    await expect(card.getByTestId('credit-left')).toContainText('No credit left');
     await expect(tenant.getByTestId('credit-howto')).toContainText('Top up online');
 
     // Pick ₦5,000 and pay: the fake checkout counts as paying, then sends the tenant back to the app.
-    await tenant.getByTestId('topup-button').click();
+    await card.getByTestId('topup-button').click();
     const dialog = tenant.getByRole('dialog');
     await dialog.getByTestId('topup-presets').getByRole('button', { name: '₦5,000' }).click();
     await expect(dialog.getByTestId('topup-buys')).toContainText('about 83.33 kWh');
@@ -110,9 +111,8 @@ test('a tenant tops up their own meter online and the credit is added when Payst
 
     // Back on the meters page it shows what is left, and the history says it came in online.
     await tenant.getByRole('button', { name: 'Back to my meters' }).click();
-    await expect(tenant.getByTestId('credit-left')).toContainText('83.33 kWh left', { timeout: 20_000 });
-    await expect(tenant.getByTestId('credit-row').first()).toContainText('+₦5,000');
-    await expect(tenant.getByTestId('credit-total')).toContainText('₦5,000');
+    await expect(card.getByTestId('credit-left')).toContainText('83.33 kWh left', { timeout: 20_000 });
+    await expect(card.getByTestId('credit-row').first()).toContainText('+₦5,000');
 
     // It went through the customer's own Paystack account, for the right meter and amount, and was credited once.
     const calls = await paystackCalls(request);

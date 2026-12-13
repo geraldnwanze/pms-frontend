@@ -10,8 +10,8 @@ import type { CreditEntry } from '@/config/credit';
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
   api: {
-    billRuns: vi.fn().mockResolvedValue([]), previewMeterBill: vi.fn(), billAllMeters: vi.fn(), meterCredit: vi.fn(),
-    topUpMeter: vi.fn(), adjustMeterCredit: vi.fn(), makeMeterPrepaid: vi.fn(), refundMeterCredit: vi.fn(),
+    meterCredit: vi.fn(),
+    topUpMeter: vi.fn(), adjustMeterCredit: vi.fn(), refundMeterCredit: vi.fn(),
   },
 }));
 vi.mock('@/store/thunks', () => ({ bootstrap: vi.fn(() => () => Promise.resolve(true)) }));
@@ -28,7 +28,7 @@ const RBAC = {
 
 const meter = (over: object = {}) => ({
   id: 'm1', propertyId: 'p1', unitId: 'u1', type: 'electricity', meterNumber: 'E-OK', unitOfMeasure: 'kWh', previousReading: 90, currentReading: 100, billedReading: 100,
-  ratePerUnit: 60, history: [{ date: '2026-11-20', value: 100 }], prepaid: true, creditBalance: 9000, remainingUnits: 150, dailyUse: 30, daysLeft: 5, creditState: 'ok', creditAsOf: '2026-11-20', ...over,
+  ratePerUnit: 60, history: [{ date: '2026-11-20', value: 100 }], creditBalance: 9000, remainingUnits: 150, dailyUse: 30, daysLeft: 5, creditState: 'ok', creditAsOf: '2026-11-20', ...over,
 });
 
 function hydrate(role: string, meters: object[]) {
@@ -50,8 +50,6 @@ const entry = (over: Partial<CreditEntry> = {}): CreditEntry => ({ id: 'e1', kin
 beforeEach(() => {
   vi.clearAllMocks();
   params = new URLSearchParams();
-  vi.mocked(api.billRuns).mockResolvedValue([]);
-  vi.mocked(api.billAllMeters).mockResolvedValue({ dryRun: true, invoices: 0, meters: 0, total: 0, units: [], skipped: [] } as never);
   vi.mocked(api.meterCredit).mockResolvedValue([entry()]);
 });
 
@@ -70,7 +68,6 @@ describe('Utilities list: prepaid meters', () => {
     expect(within(stats).getByText('Credit held').closest('.card')).toHaveTextContent('₦9,100');         // 9,000 + 100; the overdrawn meter holds none
     expect(within(stats).getByText('Running low').closest('.card')).toHaveTextContent('1');
     expect(within(stats).getByText('Out of credit').closest('.card')).toHaveTextContent('1');
-    expect(within(stats).queryByText('Still postpaid')).not.toBeInTheDocument();
   });
 
   it('shows each meter’s credit, what that buys, and its state', () => {
@@ -102,19 +99,6 @@ describe('Utilities list: prepaid meters', () => {
     for (const n of ['E-OK', 'E-LOW', 'E-OUT']) expect(screen.getByText(n)).toBeInTheDocument();
   });
 
-  it('keeps a meter still billed by invoice visible and marked, with its own filter and count', async () => {
-    renderWithStore(<Utilities />, hydrate('manager', [...set, meter({ id: 'd', meterNumber: 'E-POST', prepaid: false, creditBalance: 0, creditState: null, remainingUnits: null, daysLeft: null, creditAsOf: null, currentReading: 250, billedReading: 100 })]));
-
-    expect(within(screen.getByTestId('meter-stats')).getByText('Still postpaid').closest('.card')).toHaveTextContent('1');
-    const post = screen.getByText('E-POST').closest('tr')!;
-    expect(within(post).getByText('Postpaid')).toBeInTheDocument();
-    expect(post).toHaveTextContent('150 kWh unbilled');
-
-    await userEvent.click(within(screen.getByTestId('credit-filters')).getByRole('button', { name: /Still postpaid/ }));
-    expect(screen.getByText('E-POST')).toBeInTheDocument();
-    expect(screen.queryByText('E-OK')).not.toBeInTheDocument();
-  });
-
   it('shows when each prepaid meter was last read', () => {
     renderWithStore(<Utilities />, hydrate('manager', [meter({ id: 'a', meterNumber: 'E-OK' })]));
 
@@ -135,12 +119,11 @@ describe('Utilities reading dialog: prepaid meter', () => {
     return store;
   };
 
-  it('shows what is left and the history, and never asks the server what an invoice would raise', async () => {
+  it('shows what is left and the history, and shows no invoice preview', async () => {
     open();
 
     expect(screen.getByTestId('credit-left')).toHaveTextContent('150 kWh left');
     expect(await screen.findByTestId('credit-row')).toHaveTextContent('Top-up (cash)');
-    expect(api.previewMeterBill).not.toHaveBeenCalled();
     expect(screen.queryByTestId('bill-preview')).not.toBeInTheDocument();
     expect(screen.queryByTestId('make-prepaid')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Bill/ })).not.toBeInTheDocument();
@@ -228,51 +211,6 @@ describe('Utilities reading dialog: prepaid meter', () => {
     await screen.findByTestId('credit-row');
     for (const name of ['Add credit', 'Adjust credit', 'Log reading']) expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/New reading/)).not.toBeInTheDocument();
-  });
-});
-
-describe('Utilities reading dialog: postpaid meter', () => {
-  const open = (role = 'manager') => {
-    const store = hydrate(role, [meter({ prepaid: false, creditBalance: 0, creditState: null, remainingUnits: null, daysLeft: null, creditAsOf: null, currentReading: 100, billedReading: 100 })]);
-    vi.mocked(api.previewMeterBill).mockResolvedValue({ ok: false, reason: 'Nothing to bill' } as never);
-    renderWithStore(<ReadingModal meterId="m1" onClose={vi.fn()} />, store);
-    return store;
-  };
-
-  it('has no credit to show, and offers to switch the meter over', async () => {
-    open();
-
-    expect(screen.queryByTestId('credit-panel')).not.toBeInTheDocument();
-    expect(await screen.findByTestId('bill-preview')).toBeInTheDocument();
-    expect(screen.getByTestId('make-prepaid')).toHaveTextContent('Switch this meter to prepaid');
-    expect(api.meterCredit).not.toHaveBeenCalled();
-  });
-
-  it('switches the meter and refreshes', async () => {
-    vi.mocked(api.makeMeterPrepaid).mockResolvedValue(meter() as never);
-    const store = open();
-
-    await userEvent.click(screen.getByTestId('make-prepaid'));
-
-    await waitFor(() => expect(api.makeMeterPrepaid).toHaveBeenCalledWith('m1'));
-    expect(lastToast(store)).toMatchObject({ kind: 'success', message: 'E-OK is now prepaid.' });
-    expect(bootstrap).toHaveBeenCalled();
-  });
-
-  it('shows the server’s reason when it cannot be switched (use still unbilled)', async () => {
-    vi.mocked(api.makeMeterPrepaid).mockRejectedValue(new ApiError('Refused', 422, { meter: ['Meter E-OK has 50 units read but not yet billed. Bill them first, then switch it.'] }));
-    const store = open();
-
-    await userEvent.click(screen.getByTestId('make-prepaid'));
-
-    await waitFor(() => expect(lastToast(store)).toMatchObject({ kind: 'error', message: 'Meter E-OK has 50 units read but not yet billed. Bill them first, then switch it.' }));
-    expect(screen.getByTestId('make-prepaid')).toBeEnabled();
-  });
-
-  it('does not offer the switch to someone who may not change meters', () => {
-    open('finance');
-
-    expect(screen.queryByTestId('make-prepaid')).not.toBeInTheDocument();
   });
 });
 

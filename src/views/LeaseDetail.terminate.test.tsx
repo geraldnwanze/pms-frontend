@@ -23,16 +23,16 @@ function open() {
 }
 
 describe('terminating a lease', () => {
-  it('opens a dialog that asks for the closing readings and explains the final bill', () => {
+  it('opens a dialog that asks for the closing readings and explains what is settled', () => {
     open();
 
     fireEvent.click(screen.getByRole('button', { name: /Terminate/ }));
 
     expect(screen.getByText('Terminate this lease?')).toBeInTheDocument();
-    expect(screen.getByTestId('final-bill-summary')).toHaveTextContent('There are no meters on this unit, so no final utility bill.');     // this unit has none in the test store
+    expect(screen.getByTestId('shortfall-summary')).toHaveTextContent('There are no meters on this unit.');     // this unit has none in the test store
   });
 
-  it('records the day the lease was terminated, which the final bill counts from', () => {
+  it('records the day the lease was terminated', () => {
     const store = open();
 
     store.dispatch(dataActions.terminateLease({ leaseId: 'l1', actorId: 'u' }));

@@ -447,21 +447,9 @@ const dataSlice = createSlice({
       const m = state.meters.find((x) => x.id === action.payload.meterId);
       if (m) {
         // A meter never billed keeps its starting point, so use between bills is not lost as readings roll on.
-        m.billedReading = m.billedReading ?? m.previousReading ?? m.currentReading;
         m.previousReading = m.currentReading;
         m.currentReading = action.payload.value;
         m.history.push({ date: action.payload.date, value: action.payload.value });
-      }
-    },
-
-    /** Bills the use read so far. The invoice itself is raised by the server and arrives with the next refresh. */
-    billMeter(state, action: PayloadAction<{ meterId: string; actorId: string }>) {
-      const m = state.meters.find((x) => x.id === action.payload.meterId);
-      if (m) {
-        m.billedReading = m.currentReading;
-        m.billedAt = nowIso().slice(0, 10);
-        m.unbilledUnits = 0;
-        m.unbilledAmount = 0;
       }
     },
 

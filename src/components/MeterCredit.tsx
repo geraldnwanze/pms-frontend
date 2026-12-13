@@ -18,8 +18,8 @@ import type { Meter } from '@/types';
 const reason = (err: unknown) => (err instanceof ApiError ? Object.values(err.errors ?? {}).flat()[0] ?? err.message : 'That did not work. Try again.');
 
 /** "Running low" or "Out of credit": nothing at all while the credit is fine or the meter is postpaid. */
-export function CreditBadge({ meter }: { meter: Pick<Meter, 'prepaid' | 'creditState'> }) {
-  if (!meter.prepaid || !meter.creditState || meter.creditState === 'ok') return null;
+export function CreditBadge({ meter }: { meter: Pick<Meter, 'creditState'> }) {
+  if (!meter.creditState || meter.creditState === 'ok') return null;
 
   return <Badge tone={meter.creditState === 'out' ? 'red' : 'amber'}>{STATE_LABEL[meter.creditState]}</Badge>;
 }

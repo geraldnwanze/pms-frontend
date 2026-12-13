@@ -38,7 +38,6 @@ export const TOPUP_PRESETS: readonly number[] = [1_000, 2_000, 5_000, 10_000];
 
 export const STATE_LABEL: Record<CreditState, string> = { ok: 'Credit OK', low: 'Running low', out: 'Out of credit' };
 
-export const isPrepaid = (m: Pick<Meter, 'prepaid'>) => !!m.prepaid;
 export const creditOf = (m: Pick<Meter, 'creditBalance'>) => m.creditBalance ?? 0;
 
 const num = (n: number) => n.toLocaleString('en-NG', { maximumFractionDigits: 2 });
@@ -74,7 +73,7 @@ export function entryTitle(e: Pick<CreditEntry, 'kind' | 'units' | 'method'>, un
     case 'usage': return e.units != null ? `Used ${num(e.units)} ${unitOfMeasure}` : 'Use';
     case 'adjustment': return 'Adjustment';
     case 'refund': return 'Refund';
-    default: return 'Switched to prepaid';
+    default: return 'Opening credit';
   }
 }
 
@@ -100,9 +99,9 @@ export function creditExportRows(meters: Meter[], propName: (id: string) => stri
     Meter: m.meterNumber,
     Property: propName(m.propertyId),
     Unit: unitCode(m.unitId),
-    Credit: isPrepaid(m) ? creditOf(m) : '',
-    Left: isPrepaid(m) && m.remainingUnits != null ? m.remainingUnits : '',
-    State: isPrepaid(m) && m.creditState ? STATE_LABEL[m.creditState] : isPrepaid(m) ? '' : 'Postpaid',
+    Credit: creditOf(m),
+    Left: m.remainingUnits != null ? m.remainingUnits : '',
+    State: m.creditState ? STATE_LABEL[m.creditState] : '',
     'Last read': m.creditAsOf ?? '',
   }));
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustProblem, closingCredit, creditExportRows, daysLabel, entryTitle, isPrepaid, leftLabel, MAX_TOPUP, MIN_ONLINE_TOPUP, onlineTopUpProblem, paymentTypeLabel, readingCost, refundProblem, TOPUP_PRESETS, topUpProblem, unitsFor } from './credit';
+import { adjustProblem, closingCredit, creditExportRows, daysLabel, entryTitle, leftLabel, MAX_TOPUP, MIN_ONLINE_TOPUP, onlineTopUpProblem, paymentTypeLabel, readingCost, refundProblem, TOPUP_PRESETS, topUpProblem, unitsFor } from './credit';
 import type { Meter } from '@/types';
 
 const meter = (over: Partial<Meter> = {}) => ({ unitOfMeasure: 'kWh', currentReading: 100, billedReading: 100, ratePerUnit: 60, creditBalance: 0, ...over }) as Meter;
@@ -42,7 +42,7 @@ describe('entryTitle', () => {
     expect(entryTitle({ kind: 'usage', units: 20, method: null }, 'kWh')).toBe('Used 20 kWh');
     expect(entryTitle({ kind: 'adjustment', units: null, method: null }, 'kWh')).toBe('Adjustment');
     expect(entryTitle({ kind: 'refund', units: null, method: null }, 'kWh')).toBe('Refund');
-    expect(entryTitle({ kind: 'opening', units: null, method: null }, 'kWh')).toBe('Switched to prepaid');
+    expect(entryTitle({ kind: 'opening', units: null, method: null }, 'kWh')).toBe('Opening credit');
   });
 });
 
@@ -69,17 +69,13 @@ describe('adjustProblem', () => {
 });
 
 describe('creditExportRows', () => {
-  it('lists credit for prepaid meters and marks postpaid ones', () => {
+  it('lists each meter with its credit', () => {
     const rows = creditExportRows(
-      [meter({ id: 'a', meterNumber: 'E1', propertyId: 'p1', unitId: 'u1', prepaid: true, creditBalance: 900, remainingUnits: 15, creditState: 'low', creditAsOf: '2026-11-20' }), meter({ id: 'b', meterNumber: 'E2', propertyId: 'p1', prepaid: false })],
+      [meter({ id: 'a', meterNumber: 'E1', propertyId: 'p1', unitId: 'u1', creditBalance: 900, remainingUnits: 15, creditState: 'low', creditAsOf: '2026-11-20' }), meter({ id: 'b', meterNumber: 'E2', propertyId: 'p1' })],
       () => 'Palm', (id) => (id ? 'A01' : 'Common'),
     );
     expect(rows[0]).toEqual({ Meter: 'E1', Property: 'Palm', Unit: 'A01', Credit: 900, Left: 15, State: 'Running low', 'Last read': '2026-11-20' });
-    expect(rows[1]).toMatchObject({ Meter: 'E2', Unit: 'Common', Credit: '', State: 'Postpaid' });
-  });
-  it('isPrepaid follows the flag', () => {
-    expect(isPrepaid({ prepaid: true })).toBe(true);
-    expect(isPrepaid({})).toBe(false);
+    expect(rows[1]).toMatchObject({ Meter: 'E2', Unit: 'Common', Credit: 0, State: '' });
   });
 });
 
