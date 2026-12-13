@@ -1,14 +1,14 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { AddCreditModal, AdjustCreditModal, CreditBadge, CreditHistory, CreditPanel } from './MeterCredit';
+import { AddCreditModal, AdjustCreditModal, CreditBadge, CreditHistory, CreditPanel, TopUpModal } from './MeterCredit';
 import { makeTestStore, renderWithStore } from '@/test/utils';
 import type { CreditEntry } from '@/config/credit';
 import type { Meter } from '@/types';
 
 vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
-  api: { meterCredit: vi.fn(), topUpMeter: vi.fn(), adjustMeterCredit: vi.fn() },
+  api: { meterCredit: vi.fn(), topUpMeter: vi.fn(), adjustMeterCredit: vi.fn(), topUpMeterOnline: vi.fn() },
 }));
 vi.mock('@/store/thunks', () => ({ bootstrap: vi.fn(() => () => Promise.resolve(true)) }));
 import { api, ApiError } from '@/lib/api';
@@ -249,5 +249,111 @@ describe('AdjustCreditModal', () => {
 
     expect(await screen.findByRole('alert')).toHaveTextContent('This action is unauthorized.');
     expect(onClose).not.toHaveBeenCalled();
+  });
+});
+
+describe('TopUpModal', () => {
+  const open = (m = meter({ creditBalance: 1000 }), onClose = vi.fn()) => {
+    renderWithStore(<TopUpModal meter={m} onClose={onClose} />);
+    return { onClose };
+  };
+  const loc = { href: '' };
+  beforeEach(() => { loc.href = ''; vi.stubGlobal('location', loc); });
+
+  it('shows what the meter holds now and offers amounts in one tap', () => {
+    open();
+
+    expect(screen.getByText('Now holds ₦1,000')).toBeInTheDocument();
+    const presets = screen.getByTestId('topup-presets');
+    for (const label of ['₦1,000', '₦2,000', '₦5,000', '₦10,000']) expect(within(presets).getByRole('button', { name: label })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pay with Paystack' })).toBeDisabled();
+  });
+
+  it('fills in the amount from a preset and says what it buys and what the meter will hold', async () => {
+    open();
+
+    await userEvent.click(within(screen.getByTestId('topup-presets')).getByRole('button', { name: '₦5,000' }));
+
+    expect(screen.getByLabelText('Amount (₦)')).toHaveValue(5000);
+    expect(screen.getByTestId('topup-buys')).toHaveTextContent('about 83.33 kWh, taking the meter to ₦6,000');
+    expect(screen.getByRole('button', { name: 'Pay ₦5,000 with Paystack' })).toBeEnabled();
+  });
+
+  it('takes a typed amount too, and marks only the chosen preset', async () => {
+    open();
+
+    await userEvent.type(screen.getByLabelText('Amount (₦)'), '2000');
+
+    expect(within(screen.getByTestId('topup-presets')).getByRole('button', { name: '₦2,000' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(screen.getByTestId('topup-presets')).getByRole('button', { name: '₦1,000' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  it('says nothing about units when the meter has no rate', async () => {
+    open(meter({ ratePerUnit: 0 }));
+
+    await userEvent.type(screen.getByLabelText('Amount (₦)'), '2000');
+
+    expect(screen.queryByTestId('topup-buys')).not.toBeInTheDocument();
+  });
+
+  it('refuses an amount that is too small or too large before anything is sent', async () => {
+    open();
+    const pay = () => userEvent.click(screen.getByRole('button', { name: /^Pay/ }));
+
+    await userEvent.type(screen.getByLabelText('Amount (₦)'), '50');
+    await pay();
+    expect(screen.getByRole('alert')).toHaveTextContent('The least you can top up online is ₦100.');
+
+    await userEvent.clear(screen.getByLabelText('Amount (₦)'));
+    await userEvent.type(screen.getByLabelText('Amount (₦)'), '99999999');
+    await pay();
+    expect(screen.getByRole('alert')).toHaveTextContent('The most you can top up in one go is ₦10,000,000.');
+    expect(api.topUpMeterOnline).not.toHaveBeenCalled();
+  });
+
+  it('clears the message as soon as the amount changes', async () => {
+    open();
+    await userEvent.type(screen.getByLabelText('Amount (₦)'), '50');
+    await userEvent.click(screen.getByRole('button', { name: /^Pay/ }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await userEvent.click(within(screen.getByTestId('topup-presets')).getByRole('button', { name: '₦1,000' }));
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('clears the message as soon as they type again', async () => {
+    open();
+    await userEvent.type(screen.getByLabelText('Amount (₦)'), '50');
+    await userEvent.click(screen.getByRole('button', { name: /^Pay/ }));
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Amount (₦)'), '0');
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('starts the payment and sends the browser to Paystack', async () => {
+    vi.mocked(api.topUpMeterOnline).mockResolvedValue({ authorizationUrl: 'https://checkout.paystack.test/PSK-1', reference: 'PSK-1', payment: {} });
+    open();
+
+    await userEvent.click(within(screen.getByTestId('topup-presets')).getByRole('button', { name: '₦5,000' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pay ₦5,000 with Paystack' }));
+
+    await waitFor(() => expect(api.topUpMeterOnline).toHaveBeenCalledWith('m1', 5000));
+    expect(loc.href).toBe('https://checkout.paystack.test/PSK-1');
+    expect(screen.getByRole('button', { name: 'Taking you to Paystack…' })).toBeDisabled();
+  });
+
+  it('shows the server’s reason and lets them try again when it cannot start', async () => {
+    vi.mocked(api.topUpMeterOnline).mockRejectedValue(new ApiError('We could not start the payment. Please try again in a moment.', 502, null));
+    open();
+
+    await userEvent.click(within(screen.getByTestId('topup-presets')).getByRole('button', { name: '₦1,000' }));
+    await userEvent.click(screen.getByRole('button', { name: /^Pay/ }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent('We could not start the payment');
+    expect(loc.href).toBe('');
+    expect(screen.getByRole('button', { name: 'Pay ₦1,000 with Paystack' })).toBeEnabled();
   });
 });

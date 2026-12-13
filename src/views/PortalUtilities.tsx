@@ -1,16 +1,16 @@
 'use client';
 
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Gauge, Zap, Droplet, Flame, Activity, Home, Info } from 'lucide-react';
 import { useNavigate } from '@/lib/router';
 import { useAppSelector } from '@/store/hooks';
-import { selectData, selectCurrentUser } from '@/store/selectors';
+import { selectData, selectCurrentUser, selectIntegrations } from '@/store/selectors';
 import { PageHeader, Card, SectionCard, Money, EmptyState } from '@/components/ui';
 import { unbilledUnits } from '@/lib/deposit';
 import { usagePeriods, unbilledCharge, unbilledChargeTotal } from '@/lib/usage';
 import { formatCurrency, formatDate, today, classNames } from '@/lib/format';
-import { CreditHistory, CreditPanel } from '@/components/MeterCredit';
+import { CreditHistory, CreditPanel, TopUpModal } from '@/components/MeterCredit';
 import { creditOf, isPrepaid } from '@/config/credit';
 import type { Meter, MeterType } from '@/types';
 
@@ -28,6 +28,7 @@ const num = (n: number) => n.toLocaleString('en-NG', { maximumFractionDigits: 2 
 export function PortalUtilities() {
   const navigate = useNavigate();
   const data = useAppSelector(selectData);
+  const onlinePayments = Boolean(useAppSelector(selectIntegrations)?.paystack?.configured);
   const user = useAppSelector(selectCurrentUser);
   const highlight = useSearchParams()?.get('meter') ?? null;
 
@@ -79,7 +80,7 @@ export function PortalUtilities() {
               <div data-testid="credit-total">
                 <p className="text-sm font-medium text-white/80">{prepaid.length === 1 ? 'Credit on your prepaid meter' : 'Credit across your prepaid meters'}</p>
                 <p className="mt-1 text-3xl font-extrabold">{credit < 0 ? `You owe ${formatCurrency(-credit)}` : formatCurrency(credit)}</p>
-                <p className="mt-1 text-xs text-white/70">Use comes off this credit each time your meter is read. To add credit, pay your property manager and ask them to record it; you will be told when it is added.</p>
+                <p className="mt-1 text-xs text-white/70" data-testid="credit-howto">Use comes off this credit each time your meter is read. {onlinePayments ? 'Top up online, or pay your property manager and ask them to record it.' : 'To add credit, pay your property manager and ask them to record it.'} You will be told when it is added.</p>
               </div>
             </Card>
           )}
@@ -94,7 +95,7 @@ export function PortalUtilities() {
           )}
 
           <div className="grid gap-5 lg:grid-cols-2">
-            {meters.map((m) => <div key={m.id} id={`meter-${m.id}`}><MeterCard meter={m} charge={unbilledCharge(m)} highlighted={m.id === highlight} /></div>)}
+            {meters.map((m) => <div key={m.id} id={`meter-${m.id}`}><MeterCard meter={m} charge={unbilledCharge(m)} highlighted={m.id === highlight} canTopUp={onlinePayments} /></div>)}
           </div>
 
           <div className="mt-5 flex gap-3 rounded-xl border border-ink-200 p-4 text-sm text-ink-500">
@@ -107,7 +108,8 @@ export function PortalUtilities() {
   );
 }
 
-function MeterCard({ meter: m, charge, highlighted }: { meter: Meter; charge: number; highlighted?: boolean }) {
+function MeterCard({ meter: m, charge, highlighted, canTopUp }: { meter: Meter; charge: number; highlighted?: boolean; canTopUp?: boolean }) {
+  const [topping, setTopping] = useState(false);
   const kind = KIND[m.type];
   const used = unbilledUnits(m);
   const periods = usagePeriods(m);
@@ -122,6 +124,8 @@ function MeterCard({ meter: m, charge, highlighted }: { meter: Meter; charge: nu
       {m.prepaid ? (
         <>
           <CreditPanel meter={m} />
+          {canTopUp && <button className="btn-primary mt-3" onClick={() => setTopping(true)} data-testid="topup-button">Top up</button>}
+          {topping && <TopUpModal meter={m} onClose={() => setTopping(false)} />}
           <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
             <div><dt className="text-xs text-ink-400">Current reading</dt><dd className="font-semibold text-ink-800">{num(m.currentReading)} {m.unitOfMeasure}</dd></div>
             <div><dt className="text-xs text-ink-400">Rate</dt><dd className="font-semibold text-ink-800">₦{num(m.ratePerUnit)} per {m.unitOfMeasure}</dd></div>

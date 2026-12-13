@@ -8,9 +8,10 @@ import { useAppDispatch } from '@/store/hooks';
 import { bootstrap } from '@/store/thunks';
 import { api, ApiError } from '@/lib/api';
 import { PageHeader, Card } from '@/components/ui';
+import { formatCurrency } from '@/lib/format';
 
 type Phase = 'verifying' | 'approved' | 'failed';
-type Kind = 'payment' | 'card';
+type Kind = 'payment' | 'card' | 'credit';
 
 /**
  * Landing page Paystack redirects the tenant back to. Confirms the transaction
@@ -53,6 +54,21 @@ export function PortalPayCallback() {
           return;
         }
 
+        // A top-up of a prepaid meter rather than an invoice payment.
+        const paid = res.payment as { type?: string; amount?: number; balanceAfter?: number } | null;
+        if (paid?.type === 'meter-topup') {
+          setKind('credit');
+          if (res.status === 'approved') {
+            setPhase('approved');
+            setMessage(`${formatCurrency(paid.amount ?? 0)} was added to your meter${paid.balanceAfter != null ? `, which now holds ${formatCurrency(paid.balanceAfter)}` : ''}.`);
+            void dispatch(bootstrap());
+          } else {
+            setPhase('failed');
+            setMessage('This top-up wasn’t completed, so nothing was added. You can try again from your utilities page.');
+          }
+          return;
+        }
+
         if (res.status === 'approved') {
           setPhase('approved');
           setMessage('Payment received — your balance has been updated.');
@@ -78,7 +94,7 @@ export function PortalPayCallback() {
 
         <div>
           <p className="text-lg font-bold text-ink-900">
-            {phase === 'verifying' ? 'Verifying…' : phase === 'approved' ? (kind === 'card' ? 'Auto-debit is on' : 'Payment successful') : (kind === 'card' ? 'Card not saved' : 'Payment not completed')}
+            {phase === 'verifying' ? 'Verifying…' : phase === 'approved' ? (kind === 'card' ? 'Auto-debit is on' : kind === 'credit' ? 'Credit added' : 'Payment successful') : (kind === 'card' ? 'Card not saved' : kind === 'credit' ? 'Top-up not complete' : 'Payment not completed')}
           </p>
           <p className="mt-1 max-w-sm text-sm text-ink-500">{message}</p>
         </div>
@@ -87,6 +103,11 @@ export function PortalPayCallback() {
           <div className="mt-2 flex flex-wrap justify-center gap-2">
             {kind === 'card' ? (
               <button className="btn-primary" onClick={() => navigate('/portal/pay')}>Back to payments</button>
+            ) : kind === 'credit' ? (
+              <>
+                <button className="btn-primary" onClick={() => navigate('/portal/utilities')}>Back to my meters</button>
+                <button className="btn-secondary" onClick={() => navigate('/portal/payments')}>View payment history</button>
+              </>
             ) : (
               <>
                 <button className="btn-primary" onClick={() => navigate('/portal/payments')}>View payment history</button>

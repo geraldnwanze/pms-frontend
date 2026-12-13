@@ -318,6 +318,9 @@ export const api = {
   // ---- Prepaid meters ----
   /** What has gone in and come off a prepaid meter's credit, newest first. */
   meterCredit: (meterId: string, limit?: number) => apiFetch<CreditEntry[]>(`/meters/${meterId}/credit-history`, { query: { limit } }).then((e) => e.data),
+  /** Start a Paystack checkout that tops up a prepaid meter (the tenant who holds its unit); send the browser to `authorizationUrl`. */
+  topUpMeterOnline: (meterId: string, amount: number) =>
+    apiFetch<{ authorizationUrl: string; reference: string; payment: unknown }>('/payments/paystack/top-up', { method: 'POST', body: { meterId, amount } }).then((e) => e.data),
   /** Credit a meter with money received outside the app. */
   topUpMeter: (meterId: string, body: { amount: number; method: 'cash' | 'transfer' | 'other'; reference?: string; note?: string; date?: string }) =>
     apiFetch<Meter>(`/meters/${meterId}/credit`, { method: 'POST', body }).then((e) => e.data),
