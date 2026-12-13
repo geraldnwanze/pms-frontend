@@ -359,7 +359,7 @@ describe('opening a meter from the list', () => {
 
   it('invites a manager to log a reading or bill', async () => {
     await page('manager');
-    expect(screen.getByText('Click a meter to log a reading or bill the tenant')).toBeInTheDocument();
+    expect(screen.getByText('Click a meter to log a reading or add credit')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('MTR-1'));
 
@@ -369,7 +369,7 @@ describe('opening a meter from the list', () => {
 
   it.each(['owner', 'agent', 'maintenance', 'finance'])('lets a %s look at the readings and says that is all it does', async (role) => {
     await page(role);
-    expect(screen.getByText('Click a meter to see its readings')).toBeInTheDocument();
+    expect(screen.getByText('Click a meter to see its credit and readings')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('MTR-1'));
 
