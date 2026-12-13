@@ -286,50 +286,6 @@ export interface InvoiceLineItem {
   rate?: number;
 }
 
-/** What "bill all ready meters" raised, or (dry run) would raise: one entry per unit that has a tenant to bill. */
-export interface BulkBillUnit {
-  unitId: string;
-  unitCode: string | null;
-  propertyId: string;
-  propertyName: string | null;
-  /** A tenancy that has ended: this is the leaving tenant's last bill. */
-  final: boolean;
-  tenantId: string | null;
-  tenantName: string | null;
-  leaseCode: string | null;
-  invoiceId: string | null;
-  invoiceCode: string | null;
-  total: number;
-  meters: { meterId: string; meterNumber: string | null; type: MeterType | null; unitOfMeasure: string | null; from: number; to: number; units: number; rate: number; amount: number }[];
-}
-
-/** What billing one meter would raise, or why it cannot be billed. Worked out by the server, so it is what the invoice will say. */
-export type BillPreview =
-  | { ok: true; tenantName: string; leaseCode: string; issueDate: string; dueDate: string; from: number; to: number; units: number; rate: number; total: number; final: boolean; endedOn: string | null }
-  | { ok: false; reason: string };
-
-export interface BulkBillResult {
-  dryRun: boolean;
-  invoices: number;
-  meters: number;
-  total: number;
-  units: BulkBillUnit[];
-  skipped: { unitId: string; unitCode: string | null; propertyId: string; propertyName: string | null; reason: string }[];
-}
-
-/** One property's share of an earlier "bill all ready meters" run. */
-export interface BulkBillRun {
-  id: string;
-  propertyId: string;
-  propertyName: string | null;
-  userId: string;
-  userName: string | null;
-  invoices: number;
-  total: number;
-  unitsSkipped: number;
-  createdAt: string;
-}
-
 export interface Invoice {
   id: string;
   code: string;
@@ -585,17 +541,12 @@ export interface Meter {
   currentReading: number;
   ratePerUnit: number;
   history: MeterReading[];
-  /** The reading the tenant has been invoiced up to; unset until a bill is raised. */
+  /** The reading the use has been charged to the credit up to. */
   billedReading?: number | null;
   billedAt?: string | null;
-  /** Server-computed: use read but not yet invoiced. */
-  unbilledUnits?: number;
-  unbilledAmount?: number;
-  /** A prepaid meter holds credit that top-ups add to and readings take from; one still billed by invoice is postpaid. */
-  prepaid?: boolean;
-  /** Naira of credit on a prepaid meter; below zero when it has been used past its credit. */
+  /** Naira of credit on the meter (every meter is prepaid): top-ups add to it and readings take from it; below zero when it has been used past its credit. */
   creditBalance?: number;
-  /** Server-computed, prepaid only: units the credit still buys, units used a day lately, about how many days it lasts, and where that leaves it. */
+  /** Server-computed: units the credit still buys, units used a day lately, about how many days it lasts, and where that leaves it. */
   remainingUnits?: number | null;
   dailyUse?: number | null;
   daysLeft?: number | null;

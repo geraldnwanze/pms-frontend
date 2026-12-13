@@ -30,12 +30,6 @@ export const DEPOSIT_ENTRY_TENANT_LABEL: Record<DepositEntry['type'], string> = 
   refund: 'Refunded to you',
 };
 
-/** A reading-based bill: use read since the last bill (a never-billed meter starts from its previous reading). */
-export function unbilledUnits(m: { currentReading: number; previousReading: number; billedReading?: number | null }): number {
-  const from = m.billedReading ?? m.previousReading;
-  return Math.max(0, Math.round((m.currentReading - from) * 1000) / 1000);
-}
-
 /**
  * Which unpaid invoices of a lease a deposit would be applied to, and how much of each: oldest due first, each up to
  * what it still owes (late fee included). An invoice with a payment still being checked is left for that payment.

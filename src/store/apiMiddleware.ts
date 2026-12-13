@@ -63,7 +63,6 @@ const ROUTES: Record<string, (p: Payload) => Req | null> = {
   refundPayment: (p) => ({ method: 'POST', path: `/payments/${p.paymentId}/refund`, body: { reason: p.reason } }),
   cancelInvoice: (p) => ({ method: 'POST', path: `/invoices/${p.invoiceId}/cancel` }),
   waiveLateFee: (p) => ({ method: 'POST', path: `/invoices/${p.invoiceId}/waive-late-fee`, body: { reason: p.reason } }),
-  billMeter: (p) => ({ method: 'POST', path: `/meters/${p.meterId}/bill` }),
   receiveDeposit: (p) => ({ method: 'POST', path: `/leases/${p.leaseId}/deposit/receive`, body: { amount: p.amount, method: p.method, reference: p.reference, date: p.date } }),
   settleDeposit: (p) => ({ method: 'POST', path: `/leases/${p.leaseId}/deposit/settle`, body: { deductions: p.deductions, applyToArrears: p.applyToArrears } }),
   renewLease: (p) => ({ method: 'POST', path: `/leases/${p.leaseId}/renew`, body: { endDate: p.newEndDate } }),

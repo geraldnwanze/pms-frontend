@@ -23,7 +23,7 @@ import { RecordPaymentModal } from '@/components/RecordPaymentModal';
 import { PaymentReviewModal } from '@/components/PaymentReviewModal';
 import { invoiceStatusMeta, paymentStatusMeta, maintenanceStatusMeta, leaseStatusMeta, urgencyMeta } from '@/lib/status';
 import { DEPOSIT_ENTRY_TENANT_LABEL, depositHeld, depositOutstanding } from '@/lib/deposit';
-import { unbilledChargeTotal, leaseEndedOn } from '@/lib/usage';
+import { leaseEndedOn } from '@/lib/usage';
 import { formatDate, formatDateTime, fromNow, formatNumber, daysUntil, today, uid } from '@/lib/format';
 import type { Invoice, Lease, Payment, MaintenanceRequest, DocumentRecord, MaintenanceUrgency } from '@/types';
 
@@ -99,7 +99,7 @@ export function PortalHome() {
   const notices = portal?.notices ?? ctx.notices;
   // The unit's meters (the server only sends a tenant their own). No meters, no tile.
   const unitMeters = unit ? ctx.data.meters.filter((m) => m.unitId === unit.id) : [];
-  const utilitiesDue = unbilledChargeTotal(unitMeters);
+  const meterCredit = unitMeters.reduce((sum, m) => sum + (m.creditBalance ?? 0), 0);
 
   return (
     <div>
@@ -128,7 +128,7 @@ export function PortalHome() {
           {maintenanceOn && <StatCard label="Open requests" value={openJobsCount} icon={<Wrench className="h-5 w-5" />} tone={openJobsCount ? 'cyan' : 'gray'} onClick={() => navigate('/portal/maintenance')} />}
           {unitMeters.length > 0 && (
             <div className="col-span-2 lg:col-span-1">
-              <StatCard label="Utilities not yet billed" value={<Money value={utilitiesDue} />} hint={`${unitMeters.length} meter${unitMeters.length > 1 ? 's' : ''} on your unit`} icon={<Gauge className="h-5 w-5" />} tone={utilitiesDue > 0 ? 'amber' : 'gray'} onClick={() => navigate('/portal/utilities')} />
+              <StatCard label="Meter credit" value={<Money value={meterCredit} />} hint={`${unitMeters.length} meter${unitMeters.length > 1 ? 's' : ''} on your unit`} icon={<Gauge className="h-5 w-5" />} tone={meterCredit > 0 ? 'green' : 'amber'} onClick={() => navigate('/portal/utilities')} />
             </div>
           )}
         </div>

@@ -7,9 +7,6 @@
 // ============================================================================
 
 import type {
-  BillPreview,
-  BulkBillResult,
-  BulkBillRun,
   OrganizationSettings,
   IntegrationsMap,
   DashboardData,
@@ -331,8 +328,6 @@ export const api = {
     apiFetch<Meter>(`/meters/${meterId}/credit`, { method: 'POST', body }).then((e) => e.data),
   /** Correct a meter's credit, up or down, with a reason. */
   adjustMeterCredit: (meterId: string, amount: number, note: string) => apiFetch<Meter>(`/meters/${meterId}/adjust`, { method: 'POST', body: { amount, note } }).then((e) => e.data),
-  /** Switch a postpaid meter to prepaid (what was read but not billed must be billed first). */
-  makeMeterPrepaid: (meterId: string) => apiFetch<Meter>(`/meters/${meterId}/prepaid`, { method: 'POST' }).then((e) => e.data),
 
   // ---- Service charges and levies ----
   levyCharges: () => apiFetch<LevyCharge[]>('/levy-charges', { query: { per_page: 100 } }).then((e) => e.data),
@@ -409,22 +404,11 @@ export const api = {
     apiFetch(`/properties/${propertyId}/members/${memberId}`, { method: 'DELETE' }),
 
   /**
-   * End a lease. `closingReadings` are the meter readings taken at move-out: the server saves them in the same step, then bills
-   * the use up to them to the leaving tenant. The envelope's `meta.finalBill` says what was billed, if anything.
+   * End a lease. `closingReadings` are the meter readings taken at move-out: the server saves them in the same step (what they use
+   * comes off each meter's credit). The envelope's `meta.creditShortfall` says what was invoiced for use past the credit, if anything.
    */
   terminateLease: (leaseId: string, closingReadings: { meterId: string; value: number }[] = []) =>
-    apiFetch<unknown>(`/leases/${leaseId}/terminate`, { method: 'POST', body: closingReadings.length ? { closingReadings } : {} }) as Promise<Envelope<unknown> & { meta: { finalBill: { id: string; code: string; total: number } | null; creditShortfall?: { id: string; code: string; total: number } | null; meterCredit?: SettlementRow[] } | null }>,
-
-  /** What billing this meter would raise, or why it cannot be billed. `reading` asks as if the meter had just been read at that value. */
-  previewMeterBill: (meterId: string, reading?: number) =>
-    apiFetch<BillPreview>(`/meters/${meterId}/bill-preview`, { method: 'POST', body: reading === undefined ? {} : { reading } }).then((e) => e.data),
-
-  /** Bill every meter that is ready (or, with `dryRun`, report what that would raise). */
-  billAllMeters: (input: { propertyIds?: string[]; dryRun?: boolean }) =>
-    apiFetch<BulkBillResult>('/meters/bill-all', { method: 'POST', body: input }).then((e) => e.data),
-
-  /** The latest bulk billing runs on the caller's properties, newest first. */
-  billRuns: (limit = 10) => apiFetch<BulkBillRun[]>(`/meters/bill-runs?limit=${limit}`).then((e) => e.data),
+    apiFetch<unknown>(`/leases/${leaseId}/terminate`, { method: 'POST', body: closingReadings.length ? { closingReadings } : {} }) as Promise<Envelope<unknown> & { meta: { creditShortfall?: { id: string; code: string; total: number } | null; meterCredit?: SettlementRow[] } | null }>,
 
   /** Generic request used by the write-through middleware. Returns `data`. */
   request: <T = unknown>(method: Method, path: string, body?: unknown) =>

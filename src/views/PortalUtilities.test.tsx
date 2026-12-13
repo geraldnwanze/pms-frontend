@@ -11,7 +11,7 @@ vi.mock('@/lib/router', () => ({ Link: ({ to, children }: { to: string; children
 
 const meter = (over: object) => ({
   id: 'm', propertyId: 'p1', unitId: 'u1', type: 'electricity', meterNumber: 'MTR-1', unitOfMeasure: 'kWh',
-  previousReading: 100, currentReading: 250, ratePerUnit: 60, history: [], ...over,
+  previousReading: 100, currentReading: 250, billedReading: 250, ratePerUnit: 60, creditBalance: 5_000, history: [], ...over,
 });
 
 function setup(meters: object[], opts: { leaseStatus?: string; tenant?: boolean; endDate?: string } = {}) {
@@ -29,7 +29,7 @@ function setup(meters: object[], opts: { leaseStatus?: string; tenant?: boolean;
 }
 
 describe('tenant utilities page', () => {
-  it('shows each meter on the tenant’s unit with its reading, rate and what is not yet billed', () => {
+  it('shows each meter on the tenant’s unit with its reading and rate', () => {
     setup([
       meter({ id: 'e', type: 'electricity', meterNumber: 'MTR-E' }),
       meter({ id: 'w', type: 'water', meterNumber: 'WTR-W', unitOfMeasure: 'm³', ratePerUnit: 350, previousReading: 200, currentReading: 214 }),
@@ -43,27 +43,14 @@ describe('tenant utilities page', () => {
     expect(screen.getByText('₦1,250 per kg')).toBeInTheDocument();
   });
 
-  it('adds the meters up into one figure for use since the last bill', () => {
+  it('adds the credit of the meters up into one figure', () => {
     setup([
-      meter({ id: 'e', type: 'electricity' }),                                                                                        // 150 × 60 = 9,000
-      meter({ id: 'w', type: 'water', meterNumber: 'W', unitOfMeasure: 'm³', ratePerUnit: 350, previousReading: 200, currentReading: 214 }), // 14 × 350 = 4,900
-      meter({ id: 'g', type: 'gas', meterNumber: 'G', unitOfMeasure: 'kg', ratePerUnit: 1250, previousReading: 112, currentReading: 128 }), // 16 × 1,250 = 20,000
+      meter({ id: 'e', type: 'electricity', creditBalance: 9_000 }),
+      meter({ id: 'w', type: 'water', meterNumber: 'W', unitOfMeasure: 'm³', ratePerUnit: 350, previousReading: 200, currentReading: 214, creditBalance: 4_900 }),
+      meter({ id: 'g', type: 'gas', meterNumber: 'G', unitOfMeasure: 'kg', ratePerUnit: 1250, previousReading: 112, currentReading: 128, creditBalance: 20_000 }),
     ]);
 
-    expect(screen.getByText('Used since your last utility bill').parentElement!.textContent).toContain('33,900');
-  });
-
-  it('counts only use after the reading the meter was last billed up to', () => {
-    setup([meter({ billedReading: 230, billedAt: '2026-11-01' })]);          // 250 − 230 = 20 kWh × 60
-
-    expect(screen.getByText('Used since your last utility bill').parentElement!.textContent).toContain('1,200');
-    expect(screen.getByText(/Billed up to 230 kWh on 01 Nov 2026/)).toBeInTheDocument();
-  });
-
-  it('owes nothing for a meter that is fully billed', () => {
-    setup([meter({ billedReading: 250, billedAt: '2026-11-18' })]);
-
-    expect(screen.getByText('Used since your last utility bill').parentElement!.textContent).toContain('₦0');
+    expect(screen.getByTestId('credit-total')).toHaveTextContent('₦33,900');
   });
 
   it('lists past use from the reading history', () => {
@@ -74,12 +61,6 @@ describe('tenant utilities page', () => {
     expect(screen.getByText('60 kWh')).toBeInTheDocument();
     expect(screen.getByText('15 kWh')).toBeInTheDocument();                 // 205 − 190, since the last recorded reading
     expect(screen.getByText('Latest')).toBeInTheDocument();
-  });
-
-  it('says a meter has never been billed', () => {
-    setup([meter({})]);
-
-    expect(screen.getByText('Not billed yet')).toBeInTheDocument();
   });
 
   it('never shows a meter from another unit', () => {
