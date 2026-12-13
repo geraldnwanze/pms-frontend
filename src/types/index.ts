@@ -587,6 +587,17 @@ export interface Meter {
   /** Server-computed: use read but not yet invoiced. */
   unbilledUnits?: number;
   unbilledAmount?: number;
+  /** A prepaid meter holds credit that top-ups add to and readings take from; one still billed by invoice is postpaid. */
+  prepaid?: boolean;
+  /** Naira of credit on a prepaid meter; below zero when it has been used past its credit. */
+  creditBalance?: number;
+  /** Server-computed, prepaid only: units the credit still buys, units used a day lately, about how many days it lasts, and where that leaves it. */
+  remainingUnits?: number | null;
+  dailyUse?: number | null;
+  daysLeft?: number | null;
+  creditState?: 'ok' | 'low' | 'out' | null;
+  /** The date of the latest reading, which "remaining" is as of. */
+  creditAsOf?: string | null;
 }
 
 // ---- Listings & leads ------------------------------------------------------
