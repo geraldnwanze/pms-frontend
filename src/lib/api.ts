@@ -22,6 +22,8 @@ import type {
 import type { ModuleInfo } from '@/config/modules';
 import type { BillingCharge, PlanOption, PlanSummary } from '@/config/plans';
 import type { PaystackConnection } from '@/config/paystack';
+import type { CreditEntry } from '@/config/credit';
+import type { Meter } from '@/types';
 import type { DemandNoticeRow, LevyArrears, LevyCharge, LevyPreview, LevyStatement, NoticeOutcome } from '@/config/levies';
 import type { PlatformActionRecord, PlatformCustomer, PlatformCustomerRow, PlatformFilters, PlatformListMeta, PlatformOverview } from '@/config/platform';
 
@@ -312,6 +314,17 @@ export const api = {
   platformSetPlan: (id: string, plan: string, mode: 'plan' | 'paid' | 'trial', days?: number) =>
     apiFetch<PlatformCustomer>(`/platform/organizations/${id}/plan`, { method: 'PUT', body: { plan, mode, days } }).then((e) => e.data),
   platformActivity: () => apiFetch<PlatformActionRecord[]>('/platform/activity').then((e) => e.data),
+
+  // ---- Prepaid meters ----
+  /** What has gone in and come off a prepaid meter's credit, newest first. */
+  meterCredit: (meterId: string, limit?: number) => apiFetch<CreditEntry[]>(`/meters/${meterId}/credit-history`, { query: { limit } }).then((e) => e.data),
+  /** Credit a meter with money received outside the app. */
+  topUpMeter: (meterId: string, body: { amount: number; method: 'cash' | 'transfer' | 'other'; reference?: string; note?: string; date?: string }) =>
+    apiFetch<Meter>(`/meters/${meterId}/credit`, { method: 'POST', body }).then((e) => e.data),
+  /** Correct a meter's credit, up or down, with a reason. */
+  adjustMeterCredit: (meterId: string, amount: number, note: string) => apiFetch<Meter>(`/meters/${meterId}/adjust`, { method: 'POST', body: { amount, note } }).then((e) => e.data),
+  /** Switch a postpaid meter to prepaid (what was read but not billed must be billed first). */
+  makeMeterPrepaid: (meterId: string) => apiFetch<Meter>(`/meters/${meterId}/prepaid`, { method: 'POST' }).then((e) => e.data),
 
   // ---- Service charges and levies ----
   levyCharges: () => apiFetch<LevyCharge[]>('/levy-charges', { query: { per_page: 100 } }).then((e) => e.data),
