@@ -7,7 +7,8 @@ import { bootstrap } from '@/store/thunks';
 import { pushToast } from '@/store/uiSlice';
 import { Modal, Money } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
-import { today, uid } from '@/lib/format';
+import { formatCurrency, today, uid } from '@/lib/format';
+import { closingCredit, isPrepaid, type SettlementRow } from '@/config/credit';
 import type { Lease, Meter } from '@/types';
 
 const RUNNING = ['active', 'expiring', 'renewed'];
@@ -39,14 +40,20 @@ export function TerminateLeaseModal({ lease, unitCode, tenantName, onClose }: { 
     const typed = Number(values[m.id]);
     const valid = values[m.id] !== '' && Number.isFinite(typed) && typed >= m.currentReading;
     const closing = valid ? typed : m.currentReading;
-    const from = m.billedReading ?? m.previousReading;
+    const prepaid = isPrepaid(m);
+    // A prepaid meter's use comes off its credit: only what goes past the credit is billed, and what is left over is the tenant's to be given back.
+    const from = prepaid ? m.billedReading ?? m.currentReading : m.billedReading ?? m.previousReading;
     const units = Math.max(0, round3(closing - from));
     const priced = m.ratePerUnit > 0;
-    return { meter: m, typed, valid, closing, from, units, priced, amount: valid && priced ? Math.round(units * m.ratePerUnit) : 0, changed: valid && typed > m.currentReading };
+    const credit = prepaid ? closingCredit(m, closing) : null;
+    const amount = prepaid ? (valid && priced ? credit!.shortfall : 0) : valid && priced ? Math.round(units * m.ratePerUnit) : 0;
+    return { meter: m, prepaid, credit, typed, valid, closing, from, units, priced, amount, changed: valid && typed > m.currentReading };
   });
   const invalid = lines.some((l) => !l.valid);
   // While a reading is wrong the bill cannot be known, so nothing is totalled until it is fixed.
   const total = heldByOther || invalid ? 0 : lines.reduce((s, l) => s + l.amount, 0);
+  // Credit still on prepaid meters after the closing readings: not billed, but the tenant's to be given back.
+  const surplus = invalid ? 0 : lines.reduce((s, l) => s + (l.credit?.surplus ?? 0), 0);
   const readings = lines.filter((l) => l.changed).map((l) => ({ meterId: l.meter.id, value: l.typed }));
 
   const confirm = async () => {
@@ -54,9 +61,14 @@ export function TerminateLeaseModal({ lease, unitCode, tenantName, onClose }: { 
     try {
       const r = await api.terminateLease(lease.id, readings);
       const bill = r.meta?.finalBill;
+      const shortfall = r.meta?.creditShortfall;
+      const left = (r.meta?.meterCredit ?? []).filter((row: SettlementRow) => row.state === 'surplus');
+      const leftTotal = left.reduce((sum: number, row: SettlementRow) => sum + row.balance, 0);
       dispatch(pushToast({
         id: uid('t'), kind: 'success',
-        message: `${lease.code} terminated.${bill ? ` Final utility bill ${bill.code} for ₦${bill.total.toLocaleString('en-NG')} raised.` : ''}`,
+        message: `${lease.code} terminated.${bill ? ` Final utility bill ${bill.code} for ₦${bill.total.toLocaleString('en-NG')} raised.` : ''}`
+          + `${shortfall ? ` ${shortfall.code} for ₦${shortfall.total.toLocaleString('en-NG')} raised for meter use past its credit.` : ''}`
+          + `${leftTotal > 0 ? ` ${formatCurrency(leftTotal)} of credit is left on ${left.length === 1 ? 'a prepaid meter' : `${left.length} prepaid meters`}: give it back to the tenant from the lease page.` : ''}`,
       }));
       void dispatch(bootstrap());
       onClose();
@@ -97,9 +109,15 @@ export function TerminateLeaseModal({ lease, unitCode, tenantName, onClose }: { 
                         ? <span className="text-red-600">Not below the current reading ({num(l.meter.currentReading)} {l.meter.unitOfMeasure}).</span>
                         : !l.priced && l.units > 0
                           ? <span className="text-amber-700">No rate is set, so this meter&apos;s use cannot be billed.</span>
-                          : <>{num(l.from)} → {num(l.closing)} {l.meter.unitOfMeasure} · {num(l.units)} × ₦{l.meter.ratePerUnit.toLocaleString('en-NG')}</>}
+                          : l.prepaid
+                            ? <span data-testid="prepaid-line">Prepaid · {num(l.units)} {l.meter.unitOfMeasure} × ₦{l.meter.ratePerUnit.toLocaleString('en-NG')} = {formatCurrency(l.credit!.cost)} off {formatCurrency(Math.max(0, l.meter.creditBalance ?? 0))} credit</span>
+                            : <>{num(l.from)} → {num(l.closing)} {l.meter.unitOfMeasure} · {num(l.units)} × ₦{l.meter.ratePerUnit.toLocaleString('en-NG')}</>}
                     </span>
-                    <span className="font-medium text-ink-700">{l.valid ? `₦${l.amount.toLocaleString('en-NG')}` : '—'}</span>
+                    <span className="font-medium text-ink-700" data-testid="closing-outcome">
+                      {!l.valid ? '—' : l.prepaid
+                        ? (l.credit!.shortfall > 0 ? `${formatCurrency(l.credit!.shortfall)} to bill` : l.credit!.surplus > 0 ? `${formatCurrency(l.credit!.surplus)} to give back` : 'Nothing left')
+                        : `₦${l.amount.toLocaleString('en-NG')}`}
+                    </span>
                   </div>
                 </li>
               ))}
@@ -107,6 +125,12 @@ export function TerminateLeaseModal({ lease, unitCode, tenantName, onClose }: { 
           </div>
         )}
 
+        {surplus > 0 && (
+          <div data-testid="credit-left-summary" className="flex items-center justify-between rounded-lg border border-brand-100 bg-brand-50/50 p-3 text-sm">
+            <span className="text-ink-700">Credit left on prepaid meters, to give back to {tenantName ?? 'the tenant'}</span>
+            <Money value={surplus} className="font-bold text-brand-700" />
+          </div>
+        )}
         <div data-testid="final-bill-summary" className={`flex items-center justify-between rounded-lg border p-3 text-sm ${total > 0 ? 'border-amber-200 bg-amber-50/60' : 'border-ink-200 bg-ink-50'}`}>
           {heldByOther
             ? <span className="text-ink-600">Someone else already holds this unit, so no final utility bill is raised.</span>
