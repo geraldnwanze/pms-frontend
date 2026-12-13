@@ -1,7 +1,4 @@
-import { unbilledUnits } from '@/lib/deposit';
-import type { BillPreview, Lease, Meter, RbacMatrix } from '@/types';
-
-export type { BillPreview };
+import type { Lease, Meter, RbacMatrix } from '@/types';
 
 export interface UsagePeriod {
   /** The reading date the period ends on; the newest period has none ("latest"). */
@@ -30,18 +27,8 @@ function round(n: number) {
   return Math.round(n * 1000) / 1000;
 }
 
-/** What the use since a meter was last billed comes to, in naira, at its rate. */
-export function unbilledCharge(meter: Pick<Meter, 'currentReading' | 'previousReading' | 'billedReading' | 'ratePerUnit'>): number {
-  return Math.round(unbilledUnits(meter) * meter.ratePerUnit);
-}
-
-/** The same, for all of a unit's meters together. */
-export function unbilledChargeTotal(meters: Parameters<typeof unbilledCharge>[0][]): number {
-  return meters.reduce((sum, m) => sum + unbilledCharge(m), 0);
-}
-
 /**
- * Who may manage meters: log readings on them and bill them. This is the server's own rule, read from the RBAC matrix it
+ * Who may manage meters: log readings on them and manage their credit. This is the server's own rule, read from the RBAC matrix it
  * sends with the data (so the buttons cannot drift from what the server allows): the role must be one that manages meters
  * and hold the `edit` permission. Before the matrix has loaded nobody is shown the controls.
  */

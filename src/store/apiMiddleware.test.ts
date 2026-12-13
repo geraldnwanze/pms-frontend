@@ -161,23 +161,23 @@ describe('apiMiddleware', () => {
     expect(api.request).not.toHaveBeenCalled();
   });
 
-  it('sends writes to one meter in order, so a reading is saved before it is billed', async () => {
+  it('sends writes to one meter in order, so the first reading is saved before the second', async () => {
     const { store } = makeStore();
     const order: string[] = [];
     let release!: () => void;
     vi.mocked(api.request).mockImplementation(((_m: string, path: string) => {
       order.push(`start ${path}`);
-      return path.endsWith('/readings') ? new Promise<void>((r) => { release = r; }).then(() => { order.push('done readings'); }) : Promise.resolve().then(() => { order.push('done bill'); });
+      return order.length === 1 ? new Promise<void>((r) => { release = r; }).then(() => { order.push('done first'); }) : Promise.resolve().then(() => { order.push('done second'); });
     }) as never);
 
     store.dispatch(dataActions.addMeterReading({ meterId: 'm1', value: 300, date: '2026-11-19' }));
-    store.dispatch(dataActions.billMeter({ meterId: 'm1', actorId: 'u1' }));
+    store.dispatch(dataActions.addMeterReading({ meterId: 'm1', value: 320, date: '2026-11-20' }));
     await tick();
 
-    expect(order).toEqual(['start /meters/m1/readings']);       // the bill waits
+    expect(order).toEqual(['start /meters/m1/readings']);       // the second reading waits
     release();
     await tick();
-    expect(order).toEqual(['start /meters/m1/readings', 'done readings', 'start /meters/m1/bill', 'done bill']);
+    expect(order).toEqual(['start /meters/m1/readings', 'done first', 'start /meters/m1/readings', 'done second']);
   });
 
   it('does not make writes to different meters wait for each other', async () => {
@@ -196,7 +196,7 @@ describe('apiMiddleware', () => {
     vi.mocked(api.request).mockRejectedValueOnce(new ApiError('nope', 422) as never).mockResolvedValue({} as never);
 
     store.dispatch(dataActions.addMeterReading({ meterId: 'm1', value: 300, date: '2026-11-19' }));
-    store.dispatch(dataActions.billMeter({ meterId: 'm1', actorId: 'u1' }));
+    store.dispatch(dataActions.addMeterReading({ meterId: 'm1', value: 320, date: '2026-11-20' }));
     await tick();
 
     expect(api.request).toHaveBeenCalledTimes(2);

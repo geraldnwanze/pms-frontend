@@ -72,22 +72,22 @@ const meter = (over: object) => ({
   previousReading: 100, currentReading: 250, ratePerUnit: 60, history: [], ...over,
 });
 
-describe('tenant home utilities tile', () => {
-  it('shows what the unit has used since its meters were last billed', () => {
+describe('tenant home meter credit tile', () => {
+  it('shows the credit across the unit’s meters', () => {
     renderPortal(<PortalHome />, [], {}, [
-      meter({ id: 'e' }),                                                                                                          // 150 × 60 = 9,000
-      meter({ id: 'w', type: 'water', unitOfMeasure: 'm³', ratePerUnit: 350, previousReading: 200, currentReading: 214 }),       // 14 × 350 = 4,900
+      meter({ id: 'e', creditBalance: 9_000 }),
+      meter({ id: 'w', type: 'water', unitOfMeasure: 'm³', ratePerUnit: 350, previousReading: 200, currentReading: 214, creditBalance: 4_900 }),
     ]);
 
-    const tile = screen.getByText('Utilities not yet billed').closest('[role="button"]')!;
+    const tile = screen.getByText('Meter credit').closest('[role="button"]')!;
     expect(tile.textContent).toContain('13,900');
     expect(tile.textContent).toContain('2 meters on your unit');
   });
 
-  it('counts only use after the reading a meter was last billed up to', () => {
-    renderPortal(<PortalHome />, [], {}, [meter({ billedReading: 230 })]);        // 20 × 60
+  it('says how many meters when there is one', () => {
+    renderPortal(<PortalHome />, [], {}, [meter({ creditBalance: 1_200 })]);
 
-    const tile = screen.getByText('Utilities not yet billed').closest('[role="button"]')!;
+    const tile = screen.getByText('Meter credit').closest('[role="button"]')!;
     expect(tile.textContent).toContain('1,200');
     expect(tile.textContent).toContain('1 meter on your unit');
   });
@@ -95,13 +95,13 @@ describe('tenant home utilities tile', () => {
   it('is left out when the unit has no meters', () => {
     renderPortal(<PortalHome />, [], {}, []);
 
-    expect(screen.queryByText('Utilities not yet billed')).toBeNull();
+    expect(screen.queryByText('Meter credit')).toBeNull();
   });
 
   it('ignores meters on other units', () => {
     renderPortal(<PortalHome />, [], {}, [meter({ unitId: 'u2' })]);
 
-    expect(screen.queryByText('Utilities not yet billed')).toBeNull();
+    expect(screen.queryByText('Meter credit')).toBeNull();
   });
 });
 
