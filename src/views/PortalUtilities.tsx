@@ -9,7 +9,9 @@ import { selectData, selectCurrentUser } from '@/store/selectors';
 import { PageHeader, Card, SectionCard, Money, EmptyState } from '@/components/ui';
 import { unbilledUnits } from '@/lib/deposit';
 import { usagePeriods, unbilledCharge, unbilledChargeTotal } from '@/lib/usage';
-import { formatDate, today, classNames } from '@/lib/format';
+import { formatCurrency, formatDate, today, classNames } from '@/lib/format';
+import { CreditHistory, CreditPanel } from '@/components/MeterCredit';
+import { creditOf, isPrepaid } from '@/config/credit';
 import type { Meter, MeterType } from '@/types';
 
 const KIND: Record<MeterType, { label: string; icon: React.ReactNode; tone: string; bar: string }> = {
@@ -59,7 +61,10 @@ export function PortalUtilities() {
     );
   }
 
-  const total = unbilledChargeTotal(meters);
+  const prepaid = meters.filter(isPrepaid);
+  const postpaid = meters.filter((m) => !isPrepaid(m));
+  const total = unbilledChargeTotal(postpaid);
+  const credit = prepaid.reduce((sum, m) => sum + creditOf(m), 0);
 
   return (
     <div>
@@ -69,11 +74,24 @@ export function PortalUtilities() {
         <Card><EmptyState icon={<Gauge className="h-6 w-6" />} title="No meters on your unit" description="There are no utility meters recorded for your unit." /></Card>
       ) : (
         <>
-          <Card className="mb-5 bg-gradient-to-br from-brand-600 to-brand-700 text-white">
-            <p className="text-sm font-medium text-white/80">Used since your last utility bill</p>
-            <Money value={total} className="mt-1 text-3xl font-extrabold" />
-            <p className="mt-1 text-xs text-white/70">An estimate at today&apos;s rates. It is added to your bills when your property manager bills the meters.</p>
-          </Card>
+          {prepaid.length > 0 && (
+            <Card className="mb-5 bg-gradient-to-br from-brand-600 to-brand-700 text-white">
+              <div data-testid="credit-total">
+                <p className="text-sm font-medium text-white/80">{prepaid.length === 1 ? 'Credit on your prepaid meter' : 'Credit across your prepaid meters'}</p>
+                <p className="mt-1 text-3xl font-extrabold">{credit < 0 ? `You owe ${formatCurrency(-credit)}` : formatCurrency(credit)}</p>
+                <p className="mt-1 text-xs text-white/70">Use comes off this credit each time your meter is read. To add credit, pay your property manager and ask them to record it; you will be told when it is added.</p>
+              </div>
+            </Card>
+          )}
+          {postpaid.length > 0 && (
+            <Card className="mb-5 bg-gradient-to-br from-brand-600 to-brand-700 text-white">
+              <div data-testid="unbilled-total">
+                <p className="text-sm font-medium text-white/80">Used since your last utility bill</p>
+                <Money value={total} className="mt-1 text-3xl font-extrabold" />
+                <p className="mt-1 text-xs text-white/70">An estimate at today&apos;s rates. It is added to your bills when your property manager bills the meters.</p>
+              </div>
+            </Card>
+          )}
 
           <div className="grid gap-5 lg:grid-cols-2">
             {meters.map((m) => <div key={m.id} id={`meter-${m.id}`}><MeterCard meter={m} charge={unbilledCharge(m)} highlighted={m.id === highlight} /></div>)}
@@ -101,13 +119,29 @@ function MeterCard({ meter: m, charge, highlighted }: { meter: Meter; charge: nu
       title={<span className="flex items-center gap-2.5"><span className={classNames('flex h-9 w-9 items-center justify-center rounded-lg', kind.tone)}>{kind.icon}</span>{kind.label}</span>}
       subtitle={m.meterNumber}
     >
-      <dl className="grid grid-cols-2 gap-3 text-sm">
-        <div><dt className="text-xs text-ink-400">Current reading</dt><dd className="font-semibold text-ink-800">{num(m.currentReading)} {m.unitOfMeasure}</dd></div>
-        <div><dt className="text-xs text-ink-400">Rate</dt><dd className="font-semibold text-ink-800">₦{num(m.ratePerUnit)} per {m.unitOfMeasure}</dd></div>
-        <div><dt className="text-xs text-ink-400">Used since last bill</dt><dd className="font-semibold text-ink-800">{num(used)} {m.unitOfMeasure}</dd></div>
-        <div><dt className="text-xs text-ink-400">Not yet billed</dt><dd className="font-semibold text-ink-800"><Money value={charge} /></dd></div>
-      </dl>
-      <p className="mt-2 text-xs text-ink-400">{m.billedReading != null ? `Billed up to ${num(m.billedReading)} ${m.unitOfMeasure}${m.billedAt ? ` on ${formatDate(m.billedAt)}` : ''}` : 'Not billed yet'}</p>
+      {m.prepaid ? (
+        <>
+          <CreditPanel meter={m} />
+          <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+            <div><dt className="text-xs text-ink-400">Current reading</dt><dd className="font-semibold text-ink-800">{num(m.currentReading)} {m.unitOfMeasure}</dd></div>
+            <div><dt className="text-xs text-ink-400">Rate</dt><dd className="font-semibold text-ink-800">₦{num(m.ratePerUnit)} per {m.unitOfMeasure}</dd></div>
+          </dl>
+          <div className="mt-4 border-t border-ink-100 pt-3">
+            <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-ink-400">Top-ups and use</p>
+            <CreditHistory meter={m} limit={6} />
+          </div>
+        </>
+      ) : (
+        <>
+          <dl className="grid grid-cols-2 gap-3 text-sm">
+            <div><dt className="text-xs text-ink-400">Current reading</dt><dd className="font-semibold text-ink-800">{num(m.currentReading)} {m.unitOfMeasure}</dd></div>
+            <div><dt className="text-xs text-ink-400">Rate</dt><dd className="font-semibold text-ink-800">₦{num(m.ratePerUnit)} per {m.unitOfMeasure}</dd></div>
+            <div><dt className="text-xs text-ink-400">Used since last bill</dt><dd className="font-semibold text-ink-800">{num(used)} {m.unitOfMeasure}</dd></div>
+            <div><dt className="text-xs text-ink-400">Not yet billed</dt><dd className="font-semibold text-ink-800"><Money value={charge} /></dd></div>
+          </dl>
+          <p className="mt-2 text-xs text-ink-400">{m.billedReading != null ? `Billed up to ${num(m.billedReading)} ${m.unitOfMeasure}${m.billedAt ? ` on ${formatDate(m.billedAt)}` : ''}` : 'Not billed yet'}</p>
+        </>
+      )}
 
       {periods.length > 0 && (
         <div className="mt-4 border-t border-ink-100 pt-3">
