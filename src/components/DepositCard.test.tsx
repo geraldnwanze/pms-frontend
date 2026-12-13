@@ -242,23 +242,4 @@ describe('late fees and meter billing in the store', () => {
     expect(inv.lateFeeWaivedOn).toBeTruthy();
   });
 
-  it('billing a meter moves its billed marker to the latest reading', () => {
-    const store = makeTestStore();
-    store.dispatch(dataActions.hydrateAll({ meters: [{ id: 'm1', propertyId: 'p1', unitId: 'u1', type: 'water', meterNumber: 'W1', unitOfMeasure: 'm³', previousReading: 10, currentReading: 40, ratePerUnit: 100, history: [] }] } as never));
-
-    store.dispatch(dataActions.billMeter({ meterId: 'm1', actorId: 'me' }));
-
-    expect(store.getState().data.meters[0].billedReading).toBe(40);
-  });
-
-  it('a second reading before billing does not lose the first stretch of use', () => {
-    const store = makeTestStore();
-    store.dispatch(dataActions.hydrateAll({ meters: [{ id: 'm1', propertyId: 'p1', unitId: 'u1', type: 'water', meterNumber: 'W1', unitOfMeasure: 'm³', previousReading: 10, currentReading: 40, ratePerUnit: 100, history: [] }] } as never));
-
-    store.dispatch(dataActions.addMeterReading({ meterId: 'm1', value: 55, date: '2026-02-01' }));
-
-    const m = store.getState().data.meters[0];
-    expect(m.billedReading).toBe(10);
-    expect(m.currentReading).toBe(55);
-  });
 });

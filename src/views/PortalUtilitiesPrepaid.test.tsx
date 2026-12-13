@@ -13,10 +13,7 @@ import { api } from '@/lib/api';
 
 const prepaid = (over: object = {}) => ({
   id: 'e', propertyId: 'p1', unitId: 'u1', type: 'electricity', meterNumber: 'E-100', unitOfMeasure: 'kWh', previousReading: 90, currentReading: 400, billedReading: 400, ratePerUnit: 60,
-  history: [{ date: '2026-11-10', value: 100 }, { date: '2026-11-20', value: 400 }], prepaid: true, creditBalance: 9000, remainingUnits: 150, dailyUse: 30, daysLeft: 5, creditState: 'ok', creditAsOf: '2026-11-20', ...over,
-});
-const postpaid = (over: object = {}) => ({
-  id: 'w', propertyId: 'p1', unitId: 'u1', type: 'water', meterNumber: 'W-1', unitOfMeasure: 'm³', previousReading: 200, currentReading: 214, ratePerUnit: 350, history: [], prepaid: false, ...over,
+  history: [{ date: '2026-11-10', value: 100 }, { date: '2026-11-20', value: 400 }], creditBalance: 9000, remainingUnits: 150, dailyUse: 30, daysLeft: 5, creditState: 'ok', creditAsOf: '2026-11-20', ...over,
 });
 
 function setup(meters: object[], integrations: object = {}) {
@@ -41,7 +38,7 @@ beforeEach(() => {
   ]);
 });
 
-describe('tenant utilities page: prepaid meters', () => {
+describe('tenant utilities page: credit', () => {
   it('shows what is left on the meter, in units and naira, with about how long it lasts', async () => {
     setup([prepaid()]);
 
@@ -52,19 +49,19 @@ describe('tenant utilities page: prepaid meters', () => {
     await screen.findAllByTestId('credit-row');
   });
 
-  it('headlines the credit across prepaid meters, and says how to add more', () => {
+  it('headlines the credit across the meters, and says how to add more', () => {
     setup([prepaid(), prepaid({ id: 'e2', meterNumber: 'E-200', creditBalance: 1000, remainingUnits: 16.67 })]);
 
     const total = screen.getByTestId('credit-total');
-    expect(total).toHaveTextContent('Credit across your prepaid meters');
+    expect(total).toHaveTextContent('Credit across your meters');
     expect(total).toHaveTextContent('₦10,000');
     expect(total).toHaveTextContent('pay your property manager and ask them to record it');
   });
 
-  it('says "Credit on your prepaid meter" for one, and shows no "used since your last bill" card', () => {
+  it('says "Credit on your meter" for one, and shows no "used since your last bill" card', () => {
     setup([prepaid()]);
 
-    expect(screen.getByTestId('credit-total')).toHaveTextContent('Credit on your prepaid meter');
+    expect(screen.getByTestId('credit-total')).toHaveTextContent('Credit on your meter');
     expect(screen.queryByTestId('unbilled-total')).not.toBeInTheDocument();
     expect(screen.queryByText('Used since last bill')).not.toBeInTheDocument();
     expect(screen.queryByText('Not yet billed')).not.toBeInTheDocument();
@@ -98,30 +95,6 @@ describe('tenant utilities page: prepaid meters', () => {
     expect(screen.getByText('Past use')).toBeInTheDocument();
   });
 
-  it('does not fetch a credit history for a meter that is not prepaid', () => {
-    setup([postpaid()]);
-
-    expect(api.meterCredit).not.toHaveBeenCalled();
-  });
-
-  it('shows no credit card when none of the meters is prepaid', () => {
-    setup([postpaid()]);
-
-    expect(screen.queryByTestId('credit-total')).not.toBeInTheDocument();
-    expect(screen.getByTestId('unbilled-total')).toBeInTheDocument();
-  });
-
-  it('keeps the old figures for a meter still billed by invoice, beside a prepaid one', async () => {
-    setup([prepaid({ billedReading: 399 }), postpaid()]);      // 1 unit of the prepaid meter's use is still waiting to reach its credit
-
-    expect(screen.getByTestId('credit-total')).toBeInTheDocument();
-    const unbilled = screen.getByTestId('unbilled-total');
-    expect(unbilled).toHaveTextContent('Used since your last utility bill');
-    expect(unbilled).toHaveTextContent('₦4,900');                       // water only: 14 × 350; the prepaid meter's ₦60 is not in it
-    expect(screen.getAllByText('Used since last bill')).toHaveLength(1);
-    await screen.findAllByTestId('credit-row');
-    expect(screen.getAllByTestId('credit-panel')).toHaveLength(1);                  // only the prepaid meter has one
-  });
 });
 
 describe('tenant utilities page: topping up', () => {
@@ -158,9 +131,4 @@ describe('tenant utilities page: topping up', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
-  it('puts the button on each prepaid meter and on no postpaid one', () => {
-    setup([prepaid(), postpaid()], online);
-
-    expect(screen.getAllByTestId('topup-button')).toHaveLength(1);
-  });
 });

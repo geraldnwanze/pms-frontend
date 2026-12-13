@@ -37,10 +37,6 @@ describe('CreditBadge', () => {
     expect(container).toBeEmptyDOMElement();                       // nothing at all, not even an "OK" badge
   });
 
-  it('shows nothing for a postpaid meter', () => {
-    const { container } = renderWithStore(<CreditBadge meter={meter({ prepaid: false, creditState: null })} />);
-    expect(container).toBeEmptyDOMElement();
-  });
 });
 
 describe('CreditPanel', () => {
