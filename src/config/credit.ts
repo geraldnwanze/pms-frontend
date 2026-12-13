@@ -127,3 +127,33 @@ export function unitsFor(amount: number, ratePerUnit: number): number | null {
 export function paymentTypeLabel(type: string): string {
   return type === 'meter-topup' ? 'Meter credit' : type.replace(/-/g, ' ');
 }
+
+/** One of a lease's prepaid meters at move-out: credit still on it (to give back), use past it (to bill), or nothing either way. */
+export interface SettlementRow {
+  meterId: string;
+  meterNumber: string;
+  type: string;
+  unitOfMeasure: string;
+  balance: number;
+  state: 'surplus' | 'shortfall' | 'settled';
+}
+
+/**
+ * What a closing reading does to a prepaid meter's credit: what it uses, what is left afterwards to give back, or how far past the credit it
+ * goes (which is billed to the leaving tenant). Worked out from the same reading the server will take.
+ */
+export function closingCredit(m: Pick<Meter, 'billedReading' | 'currentReading' | 'ratePerUnit' | 'creditBalance'>, closing: number): { cost: number; surplus: number; shortfall: number } {
+  const cost = readingCost(m, closing);
+  const after = creditOf(m) - cost;
+
+  return { cost, surplus: Math.max(0, after), shortfall: Math.max(0, -after) };
+}
+
+/** The first thing wrong with a refund, in words, or null when it can be sent. */
+export function refundProblem(amount: number, balance: number): string | null {
+  if (!Number.isInteger(amount) || amount < 1) return 'Enter a whole number of naira, at least ₦1.';
+  if (amount > balance) return `Only ${formatCurrency(Math.max(0, balance))} is left on this meter to give back.`;
+  if (amount > MAX_TOPUP) return `A refund cannot be more than ${formatCurrency(MAX_TOPUP)}.`;
+
+  return null;
+}
