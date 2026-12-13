@@ -11,11 +11,12 @@ vi.mock('@/lib/api', async (orig) => ({
   ...(await orig<typeof import('@/lib/api')>()),
   api: {
     billRuns: vi.fn().mockResolvedValue([]), previewMeterBill: vi.fn(), billAllMeters: vi.fn(), meterCredit: vi.fn(),
-    topUpMeter: vi.fn(), adjustMeterCredit: vi.fn(), makeMeterPrepaid: vi.fn(),
+    topUpMeter: vi.fn(), adjustMeterCredit: vi.fn(), makeMeterPrepaid: vi.fn(), refundMeterCredit: vi.fn(),
   },
 }));
 vi.mock('@/store/thunks', () => ({ bootstrap: vi.fn(() => () => Promise.resolve(true)) }));
-vi.mock('next/navigation', () => ({ useSearchParams: () => new URLSearchParams(), useRouter: () => ({ push: vi.fn() }), usePathname: () => '/utilities' }));
+let params = new URLSearchParams();
+vi.mock('next/navigation', () => ({ useSearchParams: () => params, useRouter: () => ({ push: vi.fn() }), usePathname: () => '/utilities' }));
 import { api, ApiError } from '@/lib/api';
 import { bootstrap } from '@/store/thunks';
 
@@ -48,6 +49,7 @@ const entry = (over: Partial<CreditEntry> = {}): CreditEntry => ({ id: 'e1', kin
 
 beforeEach(() => {
   vi.clearAllMocks();
+  params = new URLSearchParams();
   vi.mocked(api.billRuns).mockResolvedValue([]);
   vi.mocked(api.billAllMeters).mockResolvedValue({ dryRun: true, invoices: 0, meters: 0, total: 0, units: [], skipped: [] } as never);
   vi.mocked(api.meterCredit).mockResolvedValue([entry()]);
@@ -271,5 +273,82 @@ describe('Utilities reading dialog: postpaid meter', () => {
     open('finance');
 
     expect(screen.queryByTestId('make-prepaid')).not.toBeInTheDocument();
+  });
+});
+
+describe('Utilities list: arriving from an alert', () => {
+  const set = [
+    meter({ id: 'a', meterNumber: 'E-OK' }),
+    meter({ id: 'b', meterNumber: 'E-LOW', creditBalance: 100, remainingUnits: 1.67, daysLeft: 0, creditState: 'low' }),
+    meter({ id: 'c', meterNumber: 'E-OUT', creditBalance: 0, remainingUnits: 0, daysLeft: 0, creditState: 'out' }),
+  ];
+
+  it('opens already narrowed to the meters out of credit when the link says so', () => {
+    params = new URLSearchParams('credit=out');
+    renderWithStore(<Utilities />, hydrate('manager', set));
+
+    expect(screen.getByText('E-OUT')).toBeInTheDocument();
+    expect(screen.queryByText('E-OK')).not.toBeInTheDocument();
+    expect(screen.queryByText('E-LOW')).not.toBeInTheDocument();
+  });
+
+  it('can start on the meters running low', () => {
+    params = new URLSearchParams('credit=low');
+    renderWithStore(<Utilities />, hydrate('manager', set));
+
+    expect(screen.getByText('E-LOW')).toBeInTheDocument();
+    expect(screen.queryByText('E-OUT')).not.toBeInTheDocument();
+  });
+
+  it('shows everything for no filter or one it does not know', () => {
+    params = new URLSearchParams('credit=banana');
+    renderWithStore(<Utilities />, hydrate('manager', set));
+
+    for (const n of ['E-OK', 'E-LOW', 'E-OUT']) expect(screen.getByText(n)).toBeInTheDocument();
+  });
+});
+
+describe('Utilities reading dialog: giving credit back', () => {
+  const open = (role = 'manager', over: object = {}) => {
+    const store = hydrate(role, [meter(over)]);
+    renderWithStore(<ReadingModal meterId="m1" onClose={vi.fn()} />, store);
+    return store;
+  };
+
+  it('offers to give credit back while the meter holds some, and opens the refund dialog', async () => {
+    open();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Give credit back' }));
+
+    expect(screen.getAllByRole('dialog').at(-1)).toHaveTextContent('Give credit back · E-OK');
+    expect(screen.getByText('₦9,000 is on the meter')).toBeInTheDocument();
+  });
+
+  it('refunds from here and reads the history again', async () => {
+    vi.mocked(api.refundMeterCredit).mockResolvedValue(meter({ creditBalance: 0 }) as never);
+    open();
+    await screen.findByTestId('credit-row');
+    expect(api.meterCredit).toHaveBeenCalledTimes(1);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Give credit back' }));
+    await userEvent.click(within(screen.getAllByRole('dialog').at(-1)!).getByRole('button', { name: 'Give credit back' }));
+
+    await waitFor(() => expect(api.refundMeterCredit).toHaveBeenCalledWith('m1', expect.objectContaining({ amount: 9000, method: 'cash' })));
+    await waitFor(() => expect(api.meterCredit).toHaveBeenCalledTimes(2));
+  });
+
+  it('does not offer it when there is no credit to give back', () => {
+    open('manager', { creditBalance: 0, remainingUnits: 0, creditState: 'out' });
+    expect(screen.queryByRole('button', { name: 'Give credit back' })).not.toBeInTheDocument();
+  });
+
+  it('does not offer it when the meter is overdrawn', () => {
+    open('manager', { creditBalance: -200, remainingUnits: 0, creditState: 'out' });
+    expect(screen.queryByRole('button', { name: 'Give credit back' })).not.toBeInTheDocument();
+  });
+
+  it('does not offer it to someone who may not change meters', () => {
+    open('finance');
+    expect(screen.queryByRole('button', { name: 'Give credit back' })).not.toBeInTheDocument();
   });
 });

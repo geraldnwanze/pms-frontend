@@ -1,15 +1,17 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
-import { useAppDispatch } from '@/store/hooks';
+import { useAppDispatch, useAppSelector } from '@/store/hooks';
+import { selectCurrentUser, selectData, selectModuleOn, selectRbac } from '@/store/selectors';
+import { canManageMeters } from '@/lib/usage';
 import { bootstrap } from '@/store/thunks';
 import { pushToast } from '@/store/uiSlice';
 import { Badge, Field, Input, Modal, Select } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatCurrency, formatDate, today, uid } from '@/lib/format';
 import {
-  MIN_ONLINE_TOPUP, STATE_LABEL, TOPUP_METHODS, TOPUP_PRESETS, adjustProblem, creditOf, daysLabel, entryTitle, leftLabel, onlineTopUpProblem, topUpProblem, unitsFor,
-  type CreditEntry,
+  MIN_ONLINE_TOPUP, STATE_LABEL, TOPUP_METHODS, TOPUP_PRESETS, adjustProblem, creditOf, daysLabel, entryTitle, leftLabel, onlineTopUpProblem, refundProblem, topUpProblem, unitsFor,
+  type CreditEntry, type SettlementRow,
 } from '@/config/credit';
 import type { Meter } from '@/types';
 
@@ -216,5 +218,100 @@ export function TopUpModal({ meter, onClose }: { meter: Meter; onClose: () => vo
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       </div>
     </Modal>
+  );
+}
+
+/** Give credit back to a tenant who is leaving: money handed over outside the app, taken off the meter, with how and when on record. */
+export function RefundCreditModal({ meter, onClose, onDone }: { meter: Meter; onClose: () => void; onDone?: () => void }) {
+  const dispatch = useAppDispatch();
+  const balance = creditOf(meter);
+  const [amount, setAmount] = useState(String(Math.max(0, balance)));
+  const [method, setMethod] = useState<'cash' | 'transfer' | 'other'>('cash');
+  const [reference, setReference] = useState('');
+  const [note, setNote] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const save = async () => {
+    const n = Number(amount);
+    const problem = refundProblem(n, balance);
+    if (problem) { setError(problem); return; }
+    setSaving(true);
+    setError(null);
+    try {
+      await api.refundMeterCredit(meter.id, { amount: n, method, reference: reference.trim() || undefined, note: note.trim() || undefined });
+      dispatch(pushToast({ id: uid('t'), kind: 'success', message: `${formatCurrency(n)} given back from ${meter.meterNumber}.` }));
+      void dispatch(bootstrap());
+      onDone?.();
+      onClose();
+    } catch (err) {
+      setError(reason(err));
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`Give credit back · ${meter.meterNumber}`} subtitle={`${formatCurrency(Math.max(0, balance))} is on the meter`} size="sm"
+      footer={<><button className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={saving} onClick={save}>Give credit back</button></>}>
+      <div className="space-y-4">
+        <p className="text-xs text-ink-500">Record the money you have handed back to the tenant. It comes off the meter, so the next tenant does not start with it.</p>
+        <Field label="Amount (₦)"><Input aria-label="Amount (₦)" type="number" min={1} max={Math.max(1, balance)} value={amount} onChange={(e) => { setAmount(e.target.value); setError(null); }} /></Field>
+        <Field label="How it was paid back">
+          <Select aria-label="How it was paid back" value={method} onChange={(e) => setMethod(e.target.value as typeof method)}>{TOPUP_METHODS.map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</Select>
+        </Field>
+        <Field label="Reference (optional)"><Input aria-label="Reference (optional)" value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Transfer reference or receipt number" /></Field>
+        <Field label="Note (optional)"><Input aria-label="Note (optional)" value={note} onChange={(e) => setNote(e.target.value)} /></Field>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * On a lease that has ended: what is left on the unit's prepaid meters, to settle up with the tenant who left. Credit left is theirs, so it can
+ * be given back; use past the credit is billed to them when the tenancy ends. Shown only to the staff who manage meters, and only when there is
+ * a prepaid meter at all.
+ */
+export function MeterSettlementCard({ leaseId, ended }: { leaseId: string; ended: boolean }) {
+  const user = useAppSelector(selectCurrentUser);
+  const rbac = useAppSelector(selectRbac);
+  const data = useAppSelector(selectData);
+  const utilitiesOn = useAppSelector(selectModuleOn('utilities'));
+  const mayManage = canManageMeters(user?.role, rbac);
+  const [rows, setRows] = useState<SettlementRow[] | null>(null);
+  const [refunding, setRefunding] = useState<string | null>(null);
+  const [key, setKey] = useState(0);
+
+  useEffect(() => {
+    if (!ended || !utilitiesOn || !mayManage) return;
+    let live = true;
+    api.leaseMeterSettlement(leaseId).then((r) => { if (live) setRows(r); }).catch(() => { if (live) setRows([]); });
+    return () => { live = false; };
+  }, [leaseId, ended, utilitiesOn, mayManage, key]);
+
+  if (!ended || !utilitiesOn || !mayManage || !rows || rows.length === 0) return null;
+  const meter = refunding ? data.meters.find((m) => m.id === refunding) : undefined;
+
+  return (
+    <div className="card p-5" data-testid="meter-settlement">
+      <p className="mb-1 text-sm font-semibold text-ink-800">Prepaid meter credit</p>
+      <p className="mb-3 text-xs text-ink-500">What was left on the unit&apos;s prepaid meters when the tenant moved out.</p>
+      <ul className="divide-y divide-ink-100">
+        {rows.map((r) => (
+          <li key={r.meterId} className="flex items-center justify-between gap-3 py-2 text-sm" data-testid="settlement-row">
+            <div className="min-w-0">
+              <p className="font-medium text-ink-800">{r.meterNumber} <span className="font-normal capitalize text-ink-400">· {r.type}</span></p>
+              <p className="text-xs text-ink-500">
+                {r.state === 'surplus' && `${formatCurrency(r.balance)} left: it is the tenant’s, so give it back (or leave it for the next tenant).`}
+                {r.state === 'shortfall' && `Used ${formatCurrency(-r.balance)} past its credit and not billed.`}
+                {r.state === 'settled' && 'Nothing left, nothing owing.'}
+              </p>
+            </div>
+            {r.state === 'surplus' && <button className="btn-secondary shrink-0" onClick={() => setRefunding(r.meterId)}>Give back</button>}
+          </li>
+        ))}
+      </ul>
+      {meter && <RefundCreditModal meter={meter} onClose={() => setRefunding(null)} onDone={() => setKey((k) => k + 1)} />}
+    </div>
   );
 }

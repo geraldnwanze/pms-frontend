@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustProblem, creditExportRows, daysLabel, entryTitle, isPrepaid, leftLabel, MAX_TOPUP, MIN_ONLINE_TOPUP, onlineTopUpProblem, paymentTypeLabel, readingCost, TOPUP_PRESETS, topUpProblem, unitsFor } from './credit';
+import { adjustProblem, closingCredit, creditExportRows, daysLabel, entryTitle, isPrepaid, leftLabel, MAX_TOPUP, MIN_ONLINE_TOPUP, onlineTopUpProblem, paymentTypeLabel, readingCost, refundProblem, TOPUP_PRESETS, topUpProblem, unitsFor } from './credit';
 import type { Meter } from '@/types';
 
 const meter = (over: Partial<Meter> = {}) => ({ unitOfMeasure: 'kWh', currentReading: 100, billedReading: 100, ratePerUnit: 60, creditBalance: 0, ...over }) as Meter;
@@ -121,5 +121,45 @@ describe('paymentTypeLabel', () => {
     expect(paymentTypeLabel('security-deposit')).toBe('security deposit');
     expect(paymentTypeLabel('partial-rent')).toBe('partial rent');
     expect(paymentTypeLabel('rent')).toBe('rent');
+  });
+});
+
+describe('closingCredit', () => {
+  const m = (credit: number) => meter({ creditBalance: credit });
+
+  it('uses part of the credit and leaves the rest to be given back', () => {
+    expect(closingCredit(m(10_000), 110)).toEqual({ cost: 600, surplus: 9_400, shortfall: 0 });
+  });
+  it('uses exactly all of it', () => {
+    expect(closingCredit(m(600), 110)).toEqual({ cost: 600, surplus: 0, shortfall: 0 });
+  });
+  it('goes past the credit, and says by how much, which is what is billed', () => {
+    expect(closingCredit(m(300), 110)).toEqual({ cost: 600, surplus: 0, shortfall: 300 });
+  });
+  it('adds to a meter that is already overdrawn', () => {
+    expect(closingCredit(m(-200), 110)).toEqual({ cost: 600, surplus: 0, shortfall: 800 });
+  });
+  it('uses nothing for a closing reading that is not above the last charge', () => {
+    expect(closingCredit(m(5_000), 100)).toEqual({ cost: 0, surplus: 5_000, shortfall: 0 });
+    expect(closingCredit(m(-50), 90)).toEqual({ cost: 0, surplus: 0, shortfall: 50 });
+  });
+  it('counts from where the meter was last charged, not its latest reading', () => {
+    expect(closingCredit(meter({ creditBalance: 10_000, currentReading: 130, billedReading: 110 }), 140)).toEqual({ cost: 1_800, surplus: 8_200, shortfall: 0 });
+  });
+});
+
+describe('refundProblem', () => {
+  it('accepts a whole amount up to what the meter holds', () => {
+    expect(refundProblem(1, 1_000)).toBeNull();
+    expect(refundProblem(1_000, 1_000)).toBeNull();
+  });
+  it('refuses nothing, a fraction, or more than is on the meter, saying how much is', () => {
+    expect(refundProblem(0, 1_000)).toContain('whole number');
+    expect(refundProblem(12.5, 1_000)).toContain('whole number');
+    expect(refundProblem(1_001, 1_000)).toBe('Only ₦1,000 is left on this meter to give back.');
+    expect(refundProblem(5, -300)).toBe('Only ₦0 is left on this meter to give back.');
+  });
+  it('refuses more than the limit even when the meter somehow holds more', () => {
+    expect(refundProblem(MAX_TOPUP + 1, MAX_TOPUP * 2)).toContain('cannot be more than');
   });
 });

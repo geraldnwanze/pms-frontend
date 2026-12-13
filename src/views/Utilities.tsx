@@ -15,7 +15,7 @@ import { unbilledUnits } from '@/lib/deposit';
 import { canManageMeters } from '@/lib/usage';
 import { api, ApiError } from '@/lib/api';
 import { bootstrap } from '@/store/thunks';
-import { AddCreditModal, AdjustCreditModal, CreditBadge, CreditHistory, CreditPanel } from '@/components/MeterCredit';
+import { AddCreditModal, AdjustCreditModal, CreditBadge, CreditHistory, CreditPanel, RefundCreditModal } from '@/components/MeterCredit';
 import { creditExportRows, creditOf, isPrepaid, leftLabel, readingCost } from '@/config/credit';
 import { formatCurrency } from '@/lib/format';
 import { BulkBillModal } from '@/components/BulkBillModal';
@@ -46,7 +46,9 @@ export function Utilities() {
   const user = useAppSelector(selectCurrentUser);
   const scoped = useAppSelector(scopedPropertyIds);
   const [type, setType] = useState<MeterType | 'all'>('all');
-  const [credit, setCredit] = useState<'all' | 'low' | 'out' | 'postpaid'>('all');
+  // A manager alert links here as ?credit=out (or low) to show just the meters that need attention.
+  const wantedCredit = useSearchParams()?.get('credit');
+  const [credit, setCredit] = useState<'all' | 'low' | 'out' | 'postpaid'>(wantedCredit === 'low' || wantedCredit === 'out' ? wantedCredit : 'all');
   const [bulk, setBulk] = useState(false);
   const [runsKey, setRunsKey] = useState(0);
   // An invoice's "See readings" link arrives as ?meter=<id> and opens that meter.
@@ -154,7 +156,7 @@ export function ReadingModal({ meterId, onClose }: { meterId: string; onClose: (
   const rbac = useAppSelector(selectRbac);
   const [value, setValue] = useState(m?.currentReading ?? 0);
   const [date, setDate] = useState(today());
-  const [creditDialog, setCreditDialog] = useState<'add' | 'adjust' | null>(null);
+  const [creditDialog, setCreditDialog] = useState<'add' | 'adjust' | 'refund' | null>(null);
   const [historyKey, setHistoryKey] = useState(0);
   const [switching, setSwitching] = useState(false);
 
@@ -234,6 +236,7 @@ export function ReadingModal({ meterId, onClose }: { meterId: string; onClose: (
           <div className="-mt-1 flex flex-wrap gap-2">
             <button className="btn-secondary" onClick={() => setCreditDialog('add')}>Add credit</button>
             <button className="btn-ghost text-xs" onClick={() => setCreditDialog('adjust')}>Adjust credit</button>
+            {creditOf(m) > 0 && <button className="btn-ghost text-xs" onClick={() => setCreditDialog('refund')}>Give credit back</button>}
           </div>
         )}
         {!mayManage && !isPre && (
@@ -290,6 +293,7 @@ export function ReadingModal({ meterId, onClose }: { meterId: string; onClose: (
       </div>
     </Modal>
     {creditDialog === 'add' && <AddCreditModal meter={m} onClose={() => setCreditDialog(null)} onDone={() => setHistoryKey((k) => k + 1)} />}
+    {creditDialog === 'refund' && <RefundCreditModal meter={m} onClose={() => setCreditDialog(null)} onDone={() => setHistoryKey((k) => k + 1)} />}
     {creditDialog === 'adjust' && <AdjustCreditModal meter={m} onClose={() => setCreditDialog(null)} onDone={() => setHistoryKey((k) => k + 1)} />}
     </>
   );

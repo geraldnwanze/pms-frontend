@@ -22,7 +22,7 @@ import type {
 import type { ModuleInfo } from '@/config/modules';
 import type { BillingCharge, PlanOption, PlanSummary } from '@/config/plans';
 import type { PaystackConnection } from '@/config/paystack';
-import type { CreditEntry } from '@/config/credit';
+import type { CreditEntry, SettlementRow } from '@/config/credit';
 import type { Meter } from '@/types';
 import type { DemandNoticeRow, LevyArrears, LevyCharge, LevyPreview, LevyStatement, NoticeOutcome } from '@/config/levies';
 import type { PlatformActionRecord, PlatformCustomer, PlatformCustomerRow, PlatformFilters, PlatformListMeta, PlatformOverview } from '@/config/platform';
@@ -318,6 +318,11 @@ export const api = {
   // ---- Prepaid meters ----
   /** What has gone in and come off a prepaid meter's credit, newest first. */
   meterCredit: (meterId: string, limit?: number) => apiFetch<CreditEntry[]>(`/meters/${meterId}/credit-history`, { query: { limit } }).then((e) => e.data),
+  /** Give a prepaid meter's remaining credit back to the tenant (paid outside the app) and take it off the meter. */
+  refundMeterCredit: (meterId: string, body: { amount: number; method: 'cash' | 'transfer' | 'other'; reference?: string; note?: string }) =>
+    apiFetch<Meter>(`/meters/${meterId}/refund`, { method: 'POST', body }).then((e) => e.data),
+  /** What is left on a lease's prepaid meters, for settling up when the tenant leaves. */
+  leaseMeterSettlement: (leaseId: string) => apiFetch<SettlementRow[]>(`/leases/${leaseId}/meter-settlement`).then((e) => e.data),
   /** Start a Paystack checkout that tops up a prepaid meter (the tenant who holds its unit); send the browser to `authorizationUrl`. */
   topUpMeterOnline: (meterId: string, amount: number) =>
     apiFetch<{ authorizationUrl: string; reference: string; payment: unknown }>('/payments/paystack/top-up', { method: 'POST', body: { meterId, amount } }).then((e) => e.data),
@@ -408,7 +413,7 @@ export const api = {
    * the use up to them to the leaving tenant. The envelope's `meta.finalBill` says what was billed, if anything.
    */
   terminateLease: (leaseId: string, closingReadings: { meterId: string; value: number }[] = []) =>
-    apiFetch<unknown>(`/leases/${leaseId}/terminate`, { method: 'POST', body: closingReadings.length ? { closingReadings } : {} }) as Promise<Envelope<unknown> & { meta: { finalBill: { id: string; code: string; total: number } | null } | null }>,
+    apiFetch<unknown>(`/leases/${leaseId}/terminate`, { method: 'POST', body: closingReadings.length ? { closingReadings } : {} }) as Promise<Envelope<unknown> & { meta: { finalBill: { id: string; code: string; total: number } | null; creditShortfall?: { id: string; code: string; total: number } | null; meterCredit?: SettlementRow[] } | null }>,
 
   /** What billing this meter would raise, or why it cannot be billed. `reading` asks as if the meter had just been read at that value. */
   previewMeterBill: (meterId: string, reading?: number) =>
