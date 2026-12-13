@@ -1,4 +1,5 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PortalUtilities } from './PortalUtilities';
 import { makeTestStore, renderWithStore } from '@/test/utils';
@@ -18,7 +19,7 @@ const postpaid = (over: object = {}) => ({
   id: 'w', propertyId: 'p1', unitId: 'u1', type: 'water', meterNumber: 'W-1', unitOfMeasure: 'm³', previousReading: 200, currentReading: 214, ratePerUnit: 350, history: [], prepaid: false, ...over,
 });
 
-function setup(meters: object[]) {
+function setup(meters: object[], integrations: object = {}) {
   const store = makeTestStore();
   store.dispatch(dataActions.hydrateAll({
     users: [{ id: 'tu', role: 'tenant', name: 'Ada Obi', email: 'a@x.test', tenantId: 't1' }],
@@ -26,7 +27,7 @@ function setup(meters: object[]) {
     units: [{ id: 'u1', propertyId: 'p1', code: 'A01' }],
     tenants: [{ id: 't1', name: 'Ada Obi' }],
     leases: [{ id: 'l1', code: 'LSE-1', propertyId: 'p1', unitId: 'u1', tenantId: 't1', status: 'active', startDate: '2026-01-01', endDate: '2999-12-31' }],
-    meters,
+    meters, integrations,
   } as never));
   store.dispatch(login({ userId: 'tu', token: 't' }));
   renderWithStore(<PortalUtilities />, store);
@@ -120,5 +121,46 @@ describe('tenant utilities page: prepaid meters', () => {
     expect(screen.getAllByText('Used since last bill')).toHaveLength(1);
     await screen.findAllByTestId('credit-row');
     expect(screen.getAllByTestId('credit-panel')).toHaveLength(1);                  // only the prepaid meter has one
+  });
+});
+
+describe('tenant utilities page: topping up', () => {
+  const online = { paystack: { configured: true } };
+
+  it('offers to top up online when the customer has connected Paystack, and says so in the headline', () => {
+    setup([prepaid()], online);
+
+    expect(screen.getByTestId('topup-button')).toBeInTheDocument();
+    expect(screen.getByTestId('credit-howto')).toHaveTextContent('Top up online, or pay your property manager and ask them to record it.');
+  });
+
+  it('offers no button, and only the property manager route, when online payments are not connected', () => {
+    setup([prepaid()], { paystack: { configured: false } });
+
+    expect(screen.queryByTestId('topup-button')).not.toBeInTheDocument();
+    expect(screen.getByTestId('credit-howto')).toHaveTextContent('To add credit, pay your property manager and ask them to record it.');
+    expect(screen.getByTestId('credit-howto')).not.toHaveTextContent('online');
+  });
+
+  it('offers no button before the settings have loaded at all', () => {
+    setup([prepaid()]);
+
+    expect(screen.queryByTestId('topup-button')).not.toBeInTheDocument();
+  });
+
+  it('opens the top-up dialog for that meter, and closes it again', async () => {
+    setup([prepaid({ id: 'e1', meterNumber: 'E-100' }), prepaid({ id: 'e2', meterNumber: 'E-200' })], online);
+
+    await userEvent.click(screen.getAllByTestId('topup-button')[1]);
+
+    expect(screen.getByRole('dialog')).toHaveTextContent('Top up · E-200');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('puts the button on each prepaid meter and on no postpaid one', () => {
+    setup([prepaid(), postpaid()], online);
+
+    expect(screen.getAllByTestId('topup-button')).toHaveLength(1);
   });
 });

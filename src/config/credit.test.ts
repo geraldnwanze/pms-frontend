@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { adjustProblem, creditExportRows, daysLabel, entryTitle, isPrepaid, leftLabel, MAX_TOPUP, readingCost, topUpProblem } from './credit';
+import { adjustProblem, creditExportRows, daysLabel, entryTitle, isPrepaid, leftLabel, MAX_TOPUP, MIN_ONLINE_TOPUP, onlineTopUpProblem, paymentTypeLabel, readingCost, TOPUP_PRESETS, topUpProblem, unitsFor } from './credit';
 import type { Meter } from '@/types';
 
 const meter = (over: Partial<Meter> = {}) => ({ unitOfMeasure: 'kWh', currentReading: 100, billedReading: 100, ratePerUnit: 60, creditBalance: 0, ...over }) as Meter;
@@ -80,5 +80,46 @@ describe('creditExportRows', () => {
   it('isPrepaid follows the flag', () => {
     expect(isPrepaid({ prepaid: true })).toBe(true);
     expect(isPrepaid({})).toBe(false);
+  });
+});
+
+describe('onlineTopUpProblem', () => {
+  it('accepts whole naira from the least to the most', () => {
+    expect(onlineTopUpProblem(MIN_ONLINE_TOPUP)).toBeNull();
+    expect(onlineTopUpProblem(MAX_TOPUP)).toBeNull();
+    expect(onlineTopUpProblem(5_000)).toBeNull();
+  });
+  it('says the least when it is too small, and the most when it is too large', () => {
+    expect(onlineTopUpProblem(MIN_ONLINE_TOPUP - 1)).toBe('The least you can top up online is ₦100.');
+    expect(onlineTopUpProblem(0)).toContain('least');
+    expect(onlineTopUpProblem(MAX_TOPUP + 1)).toBe('The most you can top up in one go is ₦10,000,000.');
+  });
+  it.each([12.5, Number.NaN, Number.POSITIVE_INFINITY])('refuses %s as not a whole number', (n) => expect(onlineTopUpProblem(n)).toBe('Enter a whole number of naira.'));
+  it('offers presets that are all acceptable', () => {
+    expect(TOPUP_PRESETS.length).toBeGreaterThan(0);
+    for (const p of TOPUP_PRESETS) expect(onlineTopUpProblem(p)).toBeNull();
+  });
+});
+
+describe('unitsFor', () => {
+  it('says what an amount buys', () => {
+    expect(unitsFor(6_000, 60)).toBe(100);
+    expect(unitsFor(1_000, 60)).toBe(16.67);
+  });
+  it('says nothing without a rate or a positive amount', () => {
+    expect(unitsFor(6_000, 0)).toBeNull();
+    expect(unitsFor(6_000, -5)).toBeNull();
+    expect(unitsFor(0, 60)).toBeNull();
+    expect(unitsFor(-10, 60)).toBeNull();
+    expect(unitsFor(Number.NaN, 60)).toBeNull();
+  });
+});
+
+describe('paymentTypeLabel', () => {
+  it('calls an online top-up "Meter credit" and spaces out every other type', () => {
+    expect(paymentTypeLabel('meter-topup')).toBe('Meter credit');
+    expect(paymentTypeLabel('security-deposit')).toBe('security deposit');
+    expect(paymentTypeLabel('partial-rent')).toBe('partial rent');
+    expect(paymentTypeLabel('rent')).toBe('rent');
   });
 });

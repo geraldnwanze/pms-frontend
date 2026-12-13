@@ -8,7 +8,7 @@ import { Badge, Field, Input, Modal, Select } from '@/components/ui';
 import { api, ApiError } from '@/lib/api';
 import { formatCurrency, formatDate, today, uid } from '@/lib/format';
 import {
-  STATE_LABEL, TOPUP_METHODS, adjustProblem, creditOf, daysLabel, entryTitle, leftLabel, topUpProblem,
+  MIN_ONLINE_TOPUP, STATE_LABEL, TOPUP_METHODS, TOPUP_PRESETS, adjustProblem, creditOf, daysLabel, entryTitle, leftLabel, onlineTopUpProblem, topUpProblem, unitsFor,
   type CreditEntry,
 } from '@/config/credit';
 import type { Meter } from '@/types';
@@ -160,6 +160,59 @@ export function AdjustCreditModal({ meter, onClose, onDone }: { meter: Meter; on
       <div className="space-y-4">
         <Field label="Amount (₦). Use a minus to take credit away"><Input aria-label="Amount (₦)" type="number" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
         <Field label="Reason"><Input aria-label="Reason" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why is the credit being changed?" /></Field>
+        {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * A tenant tops up their own prepaid meter: pick or type an amount, then pay at Paystack. The credit is added when Paystack confirms
+ * the payment (here on the way back, and by the webhook if they never return), so nothing changes on this page until then.
+ */
+export function TopUpModal({ meter, onClose }: { meter: Meter; onClose: () => void }) {
+  const [amount, setAmount] = useState('');
+  const [paying, setPaying] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  const n = Number(amount);
+  const buys = amount !== '' ? unitsFor(n, meter.ratePerUnit) : null;
+  const after = creditOf(meter) + (Number.isFinite(n) && n > 0 ? Math.round(n) : 0);
+
+  const pay = async () => {
+    const problem = onlineTopUpProblem(n);
+    if (problem) { setError(problem); return; }
+    setPaying(true);
+    setError(null);
+    try {
+      const { authorizationUrl } = await api.topUpMeterOnline(meter.id, n);
+      window.location.href = authorizationUrl;            // Paystack's hosted checkout; it sends them back to confirm
+    } catch (err) {
+      setError(reason(err));
+      setPaying(false);
+    }
+  };
+
+  return (
+    <Modal open onClose={onClose} title={`Top up · ${meter.meterNumber}`} subtitle={`Now holds ${formatCurrency(creditOf(meter))}`} size="sm"
+      footer={<><button className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={paying || !amount} onClick={pay}>{paying ? 'Taking you to Paystack…' : amount && Number.isFinite(n) && n > 0 ? `Pay ${formatCurrency(n)} with Paystack` : 'Pay with Paystack'}</button></>}>
+      <div className="space-y-4">
+        <div>
+          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-400">Choose an amount</p>
+          <div className="flex flex-wrap gap-2" data-testid="topup-presets">
+            {TOPUP_PRESETS.map((p) => (
+              <button key={p} type="button" aria-pressed={n === p} onClick={() => { setAmount(String(p)); setError(null); }}
+                className={n === p ? 'btn-primary' : 'btn-secondary'}>{formatCurrency(p)}</button>
+            ))}
+          </div>
+        </div>
+        <Field label="Or enter an amount (₦)"><Input aria-label="Amount (₦)" type="number" min={MIN_ONLINE_TOPUP} value={amount} onChange={(e) => { setAmount(e.target.value); setError(null); }} /></Field>
+        {buys !== null && (
+          <p className="-mt-2 text-sm text-ink-600" data-testid="topup-buys">
+            That buys about {buys.toLocaleString('en-NG', { maximumFractionDigits: 2 })} {meter.unitOfMeasure}, taking the meter to {formatCurrency(after)}.
+          </p>
+        )}
+        <p className="text-xs text-ink-400">You pay securely at Paystack. The credit is added as soon as they confirm it. If you close the page first, it is added anyway.</p>
         {error && <p role="alert" className="text-sm text-red-600">{error}</p>}
       </div>
     </Modal>
