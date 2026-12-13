@@ -120,6 +120,7 @@ export const TENANT_NAV: NavGroup[] = [
       { label: 'Notifications', path: '/notifications', icon: Bell, roles: ['tenant'], badge: 'unreadNotifications' },
       { label: 'My Lease', path: '/portal/lease', icon: FileSignature, roles: ['tenant'] },
       { label: 'Utilities', path: '/portal/utilities', icon: Gauge, roles: ['tenant'] },
+      { label: 'My Household', path: '/portal/household', icon: Users, roles: ['tenant'] },
     ],
   },
   {
