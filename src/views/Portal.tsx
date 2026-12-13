@@ -1,5 +1,6 @@
 'use client';
 
+import { paymentTypeLabel } from '@/config/credit';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from '@/lib/router';
 import {
@@ -432,7 +433,7 @@ export function PortalPayments() {
 
   const columns: Column<Payment>[] = [
     { key: 'code', header: 'Payment', sortValue: (p) => p.code, render: (p) => <div><p className="font-semibold text-ink-800">{p.code}</p><p className="text-xs text-ink-400">{formatDate(p.paymentDate)}</p></div> },
-    { key: 'type', header: 'For', sortValue: (p) => p.type, render: (p) => <span className="capitalize text-ink-600">{p.type.replace('-', ' ')}</span> },
+    { key: 'type', header: 'For', sortValue: (p) => p.type, render: (p) => <span className="capitalize text-ink-600">{paymentTypeLabel(p.type)}</span> },
     { key: 'method', header: 'Method', render: (p) => <span className="capitalize text-ink-600">{p.method.replace('-', ' ')}</span> },
     { key: 'ref', header: 'Reference', render: (p) => <span className="font-mono text-xs text-ink-500">{p.reference}</span> },
     { key: 'amount', header: 'Amount', align: 'right', sortValue: (p) => p.amount, render: (p) => <Money value={p.amount} className="font-semibold" /> },
