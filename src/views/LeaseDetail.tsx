@@ -15,6 +15,7 @@ import {
 } from '@/components/ui';
 import { PaymentReviewModal } from '@/components/PaymentReviewModal';
 import { DepositCard } from '@/components/DepositCard';
+import { MeterSettlementCard } from '@/components/MeterCredit';
 import { TerminateLeaseModal } from '@/components/TerminateLeaseModal';
 import { depositHeld } from '@/lib/deposit';
 import { leaseEndedOn } from '@/lib/usage';
@@ -129,6 +130,8 @@ export function LeaseDetail() {
           </SectionCard>
 
           <DepositCard lease={lease} />
+
+          <MeterSettlementCard leaseId={lease.id} ended={lease.status === 'terminated' || lease.status === 'expired'} />
 
           <SectionCard title="Parties">
             <div className="space-y-2">
